@@ -123,7 +123,7 @@ export async function learnerEnrollments(userId: string) {
   const rows = await db.enrollment.findMany({
     where: { userId }, orderBy: { grantedAt: 'desc' }, take: 100,
     include: {
-      batch: { include: { version: { select: { title: true, number: true } } } },
+      batch: { include: { version: { select: { courseId: true, title: true, number: true } } } },
       _count: { select: { completions: true } },
     },
   });
@@ -132,7 +132,7 @@ export async function learnerEnrollments(userId: string) {
   });
   const lessonCounts = new Map(batches.map(batch => [batch.batchId, batch._count._all]));
   return rows.map(row => ({
-    id: row.id, title: row.batch.version.title, version: row.batch.version.number,
+    id: row.id, courseId: row.batch.version.courseId, title: row.batch.version.title, version: row.batch.version.number,
     name: row.batch.name, startsAt: row.batch.startsAt, endsAt: enrollmentEnd(row), status: enrollmentStatus(row, now),
     totalLessons: lessonCounts.get(row.batchId) ?? 0, completedLessons: row._count.completions,
   }));
@@ -192,7 +192,7 @@ export async function dashboardStudy(userId: string) {
       userId, revokedAt: null, ...enrollmentEndingAfter(now),
       batch: { startsAt: { lte: now } },
     };
-    const select = { enrollmentId: true, batchLessonId: true, revision: true } as const;
+    const select = { enrollmentId: true, batchLessonId: true, revision: true, videoSecond: true } as const;
     const orderBy = [{ lastOpenedAt: { sort: 'desc', nulls: 'last' } }, { enrollmentId: 'asc' }, { batchLessonId: 'asc' }] as const;
     const [recent, flagged] = await Promise.all([
       transaction.lessonStudy.findMany({ where: { enrollment, lastOpenedAt: { not: null } }, select, orderBy: [...orderBy], take: 32 }),
@@ -212,9 +212,35 @@ export async function dashboardStudy(userId: string) {
       return course && lesson ? [{
         enrollmentId: item.enrollmentId, lessonId: lesson.id, title: lesson.title, type: lesson.type,
         courseTitle: course.courseTitle, batchName: course.batchName, revision: item.revision,
+        ...(lesson.type === 'VIDEO' && lesson.durationSeconds && item.videoSecond != null
+          ? { durationSeconds: lesson.durationSeconds, resumeSecond: Math.min(item.videoSecond, lesson.durationSeconds) } : {}),
       }] : [];
     });
-    return { resume: details(recent)[0] ?? null, revision: details(flagged).slice(0, 3) };
+    const resume = details(recent)[0] ?? null;
+    const focus = await transaction.enrollment.findFirst({
+      where: { ...enrollment, ...(resume && { id: resume.enrollmentId }) },
+      select: { id: true, batchId: true }, orderBy: [{ grantedAt: 'desc' }, { id: 'asc' }],
+    });
+    let comparison = null;
+    if (focus) {
+      const peers = { ...enrollment, userId: { not: userId }, batchId: focus.batchId };
+      const [peerCount, lessonCount] = await Promise.all([
+        transaction.enrollment.count({ where: peers }),
+        transaction.batchLesson.count({ where: { batchId: focus.batchId } }),
+      ]);
+      let benchmark = null;
+      // Share only the aggregate, and only when there are enough peers to avoid singling out a classmate.
+      if (peerCount >= 3 && lessonCount) {
+        const [top] = await transaction.lessonCompletion.groupBy({
+          by: ['enrollmentId'], where: { batchId: focus.batchId, enrollment: peers },
+          _count: { batchLessonId: true }, orderBy: { _count: { batchLessonId: 'desc' } }, take: 1,
+        });
+        const own = await transaction.lessonCompletion.count({ where: { enrollmentId: focus.id } });
+        benchmark = Math.round(Math.max(own, top?._count.batchLessonId ?? 0) / lessonCount * 100);
+      }
+      comparison = { enrollmentId: focus.id, benchmark };
+    }
+    return { resume, revision: details(flagged).slice(0, 3), comparison };
   }, { isolationLevel: 'RepeatableRead' });
 }
 

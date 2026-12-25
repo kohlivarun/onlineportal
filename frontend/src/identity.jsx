@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BookOpen, CalendarDays, ChartNoAxesColumnIncreasing } from 'lucide-react';
 import { useResource } from './use-resource';
 import { Header, State } from './ui';
 
@@ -199,7 +200,7 @@ function SignedInWorkspace({ path }) {
     return <Workspace user={user} path={path}>
       {path === '/app/admin' && staff ? adminPage : path === '/app/organizations' ? <OrganizationConsole /> :
         path === '/app/dashboard' ? <StudentDashboard user={user} /> :
-        path === '/app/classroom' ? <AssignedClassroom learnerId={user.id} /> : path === '/app/calendar' ? <LearnerCalendar /> :
+        path === '/app/classroom' ? <AssignedClassroom learnerId={user.id} displayName={user.displayName} /> : path === '/app/calendar' ? <LearnerCalendar /> :
         path === '/app/attendance' ? <LearnerAttendance /> : path === '/app/notifications' ? <LearnerNotifications /> :
         <Account user={user} onProfileSaved={setDisplayName} />}
     </Workspace>;
@@ -208,8 +209,20 @@ function SignedInWorkspace({ path }) {
 
 export default function IdentityApp({ path }) {
   if (path !== '/sign-in') return <SignedInWorkspace path={path} />;
-  return <main className="container workspace-sign-in">
-    <ClassroomBrand />
-    <section className="panel subsection"><SignIn /></section>
+  return <main className="workspace-sign-in">
+    <section className="sign-in-intro" aria-label="About Classroom">
+      <ClassroomBrand />
+      <div className="sign-in-intro-content">
+        <p className="sign-in-intro-title">Your Classroom, wherever you learn.</p>
+        <ul>
+          <li><BookOpen size={19} aria-hidden="true" /> Pick up lessons where you left off</li>
+          <li><CalendarDays size={19} aria-hidden="true" /> See upcoming classes and deadlines</li>
+          <li><ChartNoAxesColumnIncreasing size={19} aria-hidden="true" /> Follow progress across your courses</li>
+        </ul>
+      </div>
+    </section>
+    <section className="sign-in-form-panel" aria-label="Classroom sign-in">
+      <div className="sign-in-form-body"><SignIn /></div>
+    </section>
   </main>;
 }

@@ -7,6 +7,12 @@ servers:
 security:
   - Session: []
 paths:
+  /learning/study/dashboard:
+    get:
+      summary: Read the learner's recent lesson, revision queue, and batch progress benchmark
+      responses:
+        '200': { description: Accessible study entries and an anonymous benchmark when at least three other learners have active access }
+        '401': { description: Sign-in required }
   /learning/enrollments/{enrollmentId}/study:
     parameters: [{ $ref: '#/components/parameters/Enrollment' }]
     get:

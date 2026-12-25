@@ -17,7 +17,42 @@
 
 .classroom-brand strong { color: var(--purple); }
 .classroom-brand:hover { text-decoration: none; }
-.workspace-sign-in { max-width: 35rem; padding: 2.5rem 0; }
+.workspace-sign-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  min-height: 100dvh;
+  background: #fff;
+}
+.sign-in-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: clamp(1.5rem, 8vh, 5.5rem);
+  padding: clamp(1.35rem, 5.2vw, 5.4rem);
+  border-inline-end: 1px solid #efe1d6;
+  background: #fff1e6;
+  color: #262338;
+}
+.sign-in-intro .classroom-brand { color: inherit; }
+.sign-in-intro .classroom-brand strong { color: #9b3918; }
+.sign-in-intro-content { margin-block: auto; }
+.sign-in-intro-title { max-width: 15ch; font-family: 'Space Grotesk', Portal, system-ui, sans-serif; font-size: clamp(1.7rem, 4vw, 3.55rem); font-weight: 700; line-height: 1.04; letter-spacing: -.05em; }
+.sign-in-intro ul { display: grid; gap: .85rem; list-style: none; padding: 0; margin: 1.65rem 0 0; }
+.sign-in-intro li { display: flex; align-items: center; gap: .7rem; font-weight: 650; }
+.sign-in-intro li svg { flex: none; color: #a63e16; }
+.sign-in-form-panel { display: grid; place-items: center; padding: clamp(1.25rem, 5vw, 4rem); }
+.sign-in-form-body { width: min(100%, 26rem); }
+.sign-in-form-body .page-heading h1 { font-family: 'Space Grotesk', Portal, system-ui, sans-serif; letter-spacing: -.04em; }
+.sign-in-form-body .row { align-items: stretch; }
+.sign-in-form-body .row form { min-width: 0; width: 100%; }
+.sign-in-form-body .row button { width: 100%; }
+@media (max-width: 640px) {
+  .workspace-sign-in { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .sign-in-intro { gap: .8rem; border-inline-end: 0; border-bottom: 1px solid #efe1d6; }
+  .sign-in-intro-title { max-width: none; }
+  .sign-in-intro ul { display: none; }
+  .sign-in-form-panel { align-items: start; }
+}
 
 .classroom-workspace {
   display: grid;

@@ -62,7 +62,7 @@ export async function learnerCalendar(userId: string, from: Date, to: Date, enro
         startsAt: { gte: from, lt: to }, status: { not: 'CANCELLED' },
         batches: { some: { batchId: { in: batchIds } } },
       },
-      select: { id: true, title: true, startsAt: true, timezone: true,
+      select: { id: true, title: true, startsAt: true, timezone: true, type: true,
         batches: { where: { batchId: { in: batchIds } }, select: { batchId: true } } },
       orderBy: [{ startsAt: 'asc' }, { id: 'asc' }], take: 1001,
     });
@@ -70,7 +70,7 @@ export async function learnerCalendar(userId: string, from: Date, to: Date, enro
       const associated = scope.enrollments.filter(enrollment => lecture.batches.some(batch => batch.batchId === enrollment.batchId));
       return {
         id: 'lecture:' + lecture.id, lectureId: lecture.id, kind: 'LECTURE', title: lecture.title,
-        at: lecture.startsAt, timezone: lecture.timezone,
+        at: lecture.startsAt, timezone: lecture.timezone, delivery: lecture.type,
         courseTitle: [...new Set(associated.map(row => row.title))].join(', '),
         batchName: [...new Set(associated.map(row => row.name))].join(', '),
         canViewEvent: associated.some(row => row.startsAt <= now),

@@ -1,11 +1,12 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
-import { ArrowLeft, ArrowRight, BookOpen, ChevronLeft, ChevronRight, CircleCheck, FileText, LockKeyhole, Play, Search } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bell, BookOpen, Bookmark, ChevronDown, ChevronRight, CircleCheck, CodeXml, Download, FileText, ListChecks, LockKeyhole, NotebookPen, PanelRight, Paperclip, Play, Search, Share2, UserRound } from 'lucide-react';
 import { useResource } from './use-resource';
 import { Empty, Header, State } from './ui';
 import { classroomApi } from './classroom-api';
 import { Announcements, calendarUrl } from './engagement';
 import { LessonStudy, ProtectedVideo, ResumeLesson, RevisionShelf } from './lesson-study';
+import { ClassroomBrand } from './workspace';
 
 const CodingWorkspace = lazy(() => import('./coding-workspace'));
 
@@ -45,118 +46,285 @@ function Resources({ enrollment, items }) {
   </section>;
 }
 
+const lessonTypes = {
+  VIDEO: { label: 'Video', icon: Play },
+  PDF: { label: 'PDF', icon: FileText },
+  NOTES: { label: 'Notes', icon: NotebookPen },
+  CODING_QUESTION: { label: 'Coding problem', icon: CodeXml },
+  MCQ: { label: 'Quiz', icon: ListChecks },
+  DATA_SCIENCE_ASSIGNMENT: { label: 'Assignment', icon: ListChecks },
+};
+
+function lessonMeta(item) {
+  const { label } = lessonTypes[item.type] ?? { label: 'Lesson' };
+  return item.durationSeconds > 0 ? label + ' · ' + minutes(item.durationSeconds) : label;
+}
+
+const minutes = seconds => Math.max(1, Math.round(seconds / 60)) + ' min';
+
+const lessonTabs = [
+  ['Overview', FileText], ['Resources', Paperclip], ['Notes', NotebookPen], ['Announcements', Bell],
+];
+
 function LessonTools({ enrollment, item, lessonPath, resources, isActive }) {
-  const [tab, setTab] = useState('Notes');
-  return <section className="panel lesson-tools" aria-label="Lesson tools">
+  const [tab, setTab] = useState('Overview');
+  const description = item.description?.trim();
+  const objectiveHeading = description?.match(/^#{1,6}[ 	]+(?:learning objectives|what you[’']ll learn)[ 	]*$/im);
+  const intro = objectiveHeading ? description.slice(0, objectiveHeading.index).trim() : description;
+  const objectives = objectiveHeading ? description.slice(objectiveHeading.index + objectiveHeading[0].length).trim() : '';
+  return <section className="lesson-tools" aria-label="Lesson tools">
     <div className="lesson-tool-switcher" role="group" aria-label="Show lesson information">
-      {['Overview', 'Notes', 'Resources', 'Announcements'].map(name => <button
-        key={name} type="button" aria-pressed={tab === name} aria-controls="lesson-tool-panel" onClick={() => setTab(name)}>{name}</button>)}
+      {lessonTabs.map(([name, Icon]) => <button
+        key={name} type="button" aria-pressed={tab === name} aria-controls="lesson-tool-panel" onClick={() => setTab(name)}>
+        <Icon size={17} aria-hidden="true" />{name}
+      </button>)}
     </div>
     <div className="lesson-tool-panel" id="lesson-tool-panel">
       <div hidden={tab !== 'Notes'}>
         <LessonStudy path={lessonPath} />
         {isActive && <RevisionShelf enrollmentId={enrollment} lessonHref={id => link(enrollment, id)} />}
       </div>
-      {tab === 'Overview' && <section><h2>Lesson overview</h2>
-        <div className="lesson-markdown">{item.type === 'VIDEO' && item.description ? <Markdown>{item.description}</Markdown> : <p>{item.title}</p>}</div>
-      </section>}
+      {tab === 'Overview' && <div className="lesson-overview-grid">
+        <section><h2>Lesson overview</h2>
+          <div className="lesson-markdown">
+            {item.type === 'VIDEO' && intro ? <Markdown>{intro}</Markdown> : <p>{item.title}</p>}
+          </div>
+        </section>
+        {item.type === 'VIDEO' && objectives && <section className="lesson-objectives"><h2>What you’ll learn</h2>
+          <div className="lesson-markdown"><Markdown>{objectives}</Markdown></div>
+        </section>}
+      </div>}
       {tab === 'Resources' && (resources.length ? <Resources enrollment={enrollment} items={resources} /> : <p>No course resources are available.</p>)}
       {tab === 'Announcements' && (isActive ? <Announcements enrollmentId={enrollment} /> : <p>No announcements are available.</p>)}
     </div>
   </section>;
 }
 
-function Course({ id, lessonId, learnerId }) {
+function CourseProgress({ done, total, compact = false }) {
+  const percent = total ? Math.round(100 * done / total) : 0;
+  return <div className={'lesson-course-progress' + (compact ? ' lesson-course-progress-compact' : '')}>
+    {!compact && <span>{done} of {total} completed</span>}
+    <strong>{percent}%{compact && ' completed'}</strong>
+    <progress aria-label={compact ? 'Overall course progress' : 'Course progress'} value={done} max={Math.max(1, total)} />
+  </div>;
+}
+
+function LessonHeader({ course, total, done, sidebarOpen, toggleSidebar, toggleRef, displayName }) {
+  const initials = displayName?.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+  return <header className="student-player-header">
+    <div className="lesson-player-course">
+      <ClassroomBrand />
+      <a className="lesson-course-back" href={link(course.id)} aria-label="Course overview"><ArrowLeft size={20} aria-hidden="true" /></a>
+      <div><strong>{course.title}</strong><small>{course.name}</small></div>
+    </div>
+    <div className="lesson-player-actions">
+      <CourseProgress done={done} total={total} compact />
+      <button className="lesson-icon-button" type="button" aria-label={sidebarOpen ? 'Hide course content' : 'Show course content'}
+        ref={toggleRef} title={sidebarOpen ? 'Hide course content' : 'Show course content'} aria-controls="lesson-chapters" aria-expanded={sidebarOpen} onClick={toggleSidebar}>
+        <PanelRight size={18} aria-hidden="true" />
+      </button>
+      {sidebarOpen && <a className="lesson-sidebar-jump" href="#lesson-chapters">Course content</a>}
+      <a className="lesson-icon-button" href="/app/notifications" aria-label="Notifications" title="Notifications"><Bell size={18} aria-hidden="true" /></a>
+      <a className="lesson-icon-button lesson-account" href="/app/account" aria-label="Account" title="Account">
+        {initials || <UserRound size={18} aria-hidden="true" />}
+      </a>
+    </div>
+  </header>;
+}
+
+function LessonHeading({ course, module, item, number, bookmark, onBookmark, file, lessonUrl }) {
+  const [feedback, setFeedback] = useState('');
+  const [shareFallback, setShareFallback] = useState('');
+  const { label, icon: Icon } = lessonTypes[item.type] ?? { label: 'Lesson', icon: FileText };
+  async function share() {
+    const address = new URL(lessonUrl, location.origin).href;
+    try {
+      await navigator.clipboard.writeText(address);
+      setShareFallback('');
+      setFeedback('Lesson link copied.');
+    } catch {
+      setShareFallback(address);
+      setFeedback('Copy the lesson link below.');
+    }
+  }
+  return <div className="lesson-page-heading">
+    <nav className="lesson-breadcrumb" aria-label="Lesson breadcrumb">
+      <a href="/app/classroom">My courses</a><ChevronRight size={14} aria-hidden="true" />
+      <a href={link(course.id)}>{course.title}</a>
+      {module && <><ChevronRight size={14} aria-hidden="true" /><span>{module.title}</span></>}
+    </nav>
+    <div className="lesson-heading-row">
+      <div><h1 id="player-lesson-title">{item.title}</h1>
+        <div className="lesson-type-meta">
+          <span className="lesson-type-chip" data-type={item.type}><Icon size={15} aria-hidden="true" />{label}</span>
+          <span>Lesson {number}</span>
+          {item.durationSeconds > 0 && <span>{minutes(item.durationSeconds)}</span>}
+          {item.completedAt && <span className="lesson-completed"><CircleCheck size={15} aria-hidden="true" />Completed</span>}
+        </div>
+      </div>
+      <div className="lesson-heading-actions">
+        <button type="button" className="lesson-icon-button" aria-label="Bookmark lesson in this browser" aria-pressed={bookmark}
+          title="Bookmark lesson in this browser" onClick={() => setFeedback(onBookmark())}>
+          <Bookmark fill={bookmark ? 'currentColor' : 'none'} size={18} aria-hidden="true" />
+        </button>
+        {file && <a className="lesson-icon-button" href={file} aria-label="Download lesson PDF" title="Download lesson PDF"><Download size={18} aria-hidden="true" /></a>}
+        <button type="button" className="lesson-icon-button" aria-label="Copy lesson link" title="Copy lesson link" onClick={share}><Share2 size={18} aria-hidden="true" /></button>
+      </div>
+    </div>
+    {feedback && <p className="lesson-action-feedback" role="status">{feedback}</p>}
+    {shareFallback && <label className="lesson-share-fallback">Lesson link<input value={shareFallback} readOnly onFocus={event => event.target.select()} /></label>}
+  </div>;
+}
+
+function LessonNavigation({ enrollment, previous, next, completed }) {
+  if (!previous && !next) return null;
+  return <nav className="lesson-footer-nav" aria-label="Lesson navigation">
+    {previous && <a className="button secondary" href={link(enrollment, previous.id)} aria-label="Previous lesson">
+      <ArrowLeft size={18} aria-hidden="true" /><span>Previous: {previous.title}</span>
+    </a>}
+    {next && <a className="button primary lesson-next" href={link(enrollment, next.id)} aria-label="Next lesson">
+      <span>{completed ? 'Continue to next lesson' : 'Next lesson'}</span><ArrowRight size={18} aria-hidden="true" />
+    </a>}
+  </nav>;
+}
+
+function Curriculum({ course, current, modules, total, done, search, onSearch, hidden, toggleSidebar, bookmarks, onlyBookmarks, toggleBookmarks }) {
+  return <aside className="panel lesson-sidebar" id="lesson-chapters" aria-label="Chapters" hidden={hidden}>
+    <div className="chapter-heading">
+      <div className="chapter-heading-row">
+        <h2>{current ? 'Course content' : 'Chapters'}</h2>
+        {current && <button className="lesson-icon-button" type="button" aria-label="Hide curriculum pane" onClick={toggleSidebar}><PanelRight size={17} aria-hidden="true" /></button>}
+      </div>
+      {current ? <>
+        <CourseProgress done={done} total={total} />
+        <div className="lesson-curriculum-filters">
+          <label className="student-player-search"><Search size={16} aria-hidden="true" />
+            <input type="search" aria-label="Search content" placeholder="Find a lesson in this course…" value={search} onChange={event => onSearch(event.target.value)} />
+          </label>
+          <button className="lesson-icon-button" type="button" aria-pressed={onlyBookmarks} aria-label="Show bookmarked lessons"
+            title="Show bookmarked lessons" onClick={toggleBookmarks}><Bookmark size={17} aria-hidden="true" /></button>
+        </div>
+      </> : <small>{modules.length} {modules.length === 1 ? 'chapter' : 'chapters'}</small>}
+    </div>
+    <div className="chapter-list" role="region" aria-label="Chapter list" tabIndex={0}>
+      {modules.length ? modules.map(module => {
+        const active = module.lessons.some(item => item.id === current);
+        const locked = Boolean(module.reason);
+        const ChapterIcon = locked ? LockKeyhole : module.completed === module.total && module.total ? CircleCheck : BookOpen;
+        return <details key={module.id} className="chapter" data-current={active || undefined} data-locked={locked || undefined}
+          open={!current || Boolean(search.trim()) || onlyBookmarks || active}>
+          <summary>
+            <ChapterIcon className="chapter-summary-icon" size={18} aria-hidden="true" />
+            <div><span className="chapter-title">{module.title}</span>
+              {locked && <small>{module.reason === 'RELEASE_NOT_REACHED' ? 'Opens ' + date(module.releasesAt, course.timezone) : statuses[module.state] ?? 'Locked'}</small>}
+            </div>
+            <small className="chapter-count" aria-label={module.completed + ' of ' + module.total + ' completed'}>{module.completed} / {module.total}</small>
+            <ChevronDown size={15} className="chapter-chevron" aria-hidden="true" />
+          </summary>
+          <small className="chapter-dates">Release {date(module.releasesAt, course.timezone)} · Deadline {date(module.deadlineAt, course.timezone)} ({course.timezone})</small>
+          <ul className="chapter-lessons">{module.lessons.map(item => {
+            const Icon = !item.open ? LockKeyhole : item.completedAt ? CircleCheck : lessonTypes[item.type]?.icon ?? FileText;
+            const label = <><Icon className={item.completedAt && item.open ? 'chapter-lesson-complete' : undefined} size={17} aria-hidden="true" />
+              <span>{item.title}<small>{lessonMeta(item)}{!item.open && (Date.parse(item.releasesAt) > Date.now()
+                ? ' · Opens ' + date(item.releasesAt, course.timezone) : ' · Locked')}</small></span>
+              {bookmarks.includes(item.id) && <Bookmark className="chapter-bookmark" size={14} aria-label="Bookmarked" />}
+            </>;
+            return <li key={item.id}>{item.open
+              ? <a className="chapter-lesson" href={link(course.id, item.id)} aria-label={item.title}
+                aria-description={lessonMeta(item)} aria-current={current === item.id ? 'page' : undefined}>{label}</a>
+              : <span className="chapter-lesson is-locked">{label}</span>}</li>;
+          })}</ul>
+        </details>;
+      }) : <p>{onlyBookmarks ? 'No bookmarked lessons match.' : search.trim() ? 'No lessons match your search.' : 'No chapters available yet.'}</p>}
+    </div>
+  </aside>;
+}
+
+function Course({ id, lessonId, learnerId, displayName }) {
   const [search, setSearch] = useState('');
-  const [showChapters, setShowChapters] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(null);
+  const [onlyBookmarks, setOnlyBookmarks] = useState(false);
+  const toggleRef = useRef(null);
+  const bookmarkKey = 'classroom:bookmarks:' + learnerId + ':' + id;
+  const [bookmarks, setBookmarks] = useState(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(bookmarkKey));
+      return Array.isArray(stored) ? stored : [];
+    } catch { return []; }
+  });
   const course = useResource(signal => classroomApi('learning/enrollments/' + id, { signal }), [id]);
   const lessonPath = 'learning/enrollments/' + id + '/lessons/' + lessonId;
   const lesson = useResource(signal => lessonId
     ? classroomApi(lessonPath, { signal }) : Promise.resolve(null), [id, lessonId]);
+  function toggleBookmark() {
+    const saved = bookmarks.includes(lessonId);
+    const next = saved ? bookmarks.filter(bookmark => bookmark !== lessonId) : [...bookmarks, lessonId];
+    try {
+      localStorage.setItem(bookmarkKey, JSON.stringify(next));
+      setBookmarks(next);
+      return saved ? 'Bookmark removed.' : 'Lesson bookmarked in this browser.';
+    } catch { return 'This browser could not save the bookmark.'; }
+  }
   return <State resource={course}>{data => {
-    const open = data.modules.flatMap(module => module.lessons).filter(item => item.open);
+    const lessons = data.modules.flatMap(module => module.lessons);
+    const module = data.modules.find(module => module.lessons.some(item => item.id === lessonId));
+    const current = lessons.find(item => item.id === lessonId);
+    const open = lessons.filter(item => item.open);
     const position = open.findIndex(item => item.id === lessonId);
     const previous = position > 0 ? open[position - 1] : undefined;
     const next = position >= 0 ? open[position + 1] : undefined;
-    const coding = position >= 0 && open[position].type === 'CODING_QUESTION';
-    const navigation = (previous || next) ? <nav className={coding ? 'coding-lesson-navigation' : 'lesson-arrows'} aria-label="Lesson navigation">
-      {previous && <a className="lesson-arrow previous" href={link(id, previous.id)} aria-label="Previous lesson" title={previous.title}><ChevronLeft size={22} aria-hidden="true" /></a>}
-      {next && <a className="lesson-arrow next" href={link(id, next.id)} aria-label="Next lesson" title={next.title}><ChevronRight size={22} aria-hidden="true" /></a>}
-    </nav> : null;
-    const lessons = data.modules.flatMap(module => module.lessons);
+    const coding = current?.type === 'CODING_QUESTION';
+    const showSidebar = !lessonId || (sidebarOpen ?? !coding);
+    const toggleSidebar = () => {
+      if (showSidebar) toggleRef.current?.focus();
+      setSidebarOpen(!showSidebar);
+    };
     const done = lessons.filter(item => item.completedAt).length;
-    const percent = lessons.length ? Math.round(100 * done / lessons.length) : 0;
     const needle = search.trim().toLowerCase();
-    const chapters = needle ? data.modules.map(module => ({ ...module,
-      lessons: module.lessons.filter(item => item.title.toLowerCase().includes(needle)),
-    })).filter(module => module.lessons.length) : data.modules;
+    const chapters = data.modules.map(module => ({ ...module,
+      completed: module.lessons.filter(item => item.completedAt).length,
+      total: module.lessons.length,
+      lessons: module.lessons.filter(item => (!onlyBookmarks || bookmarks.includes(item.id))
+        && (!needle || module.title.toLowerCase().includes(needle) || item.title.toLowerCase().includes(needle))),
+    })).filter(module => module.lessons.length || (!needle && !onlyBookmarks));
     return <>
-      {coding ? <header className="student-player-header coding-course-header">
-        <div className="coding-breadcrumb">
-          <a className="workspace-back" href={link(id)}><ArrowLeft size={16} aria-hidden="true" /> Course overview</a>
-          <span aria-hidden="true">/</span>
-          <h1 id="player-lesson-title">{data.title}</h1>
-        </div>
-        <button type="button" className="button secondary" aria-controls="lesson-chapters" aria-expanded={showChapters}
-          onClick={() => setShowChapters(value => !value)}><BookOpen size={16} aria-hidden="true" /> Course content</button>
-        {navigation}
-      </header> : lessonId ? <header className="student-player-header">
-        <h1 id="player-lesson-title">{lesson.data?.title ?? data.title}</h1>
-        <label className="student-player-search"><Search size={17} aria-hidden="true" /><input type="search" aria-label="Search content" placeholder="Search content" value={search} onChange={event => { setSearch(event.target.value); }} /></label>
-        <div className="workspace-course-progress"><span>Course progress</span><strong>{percent}%</strong>
-          <progress aria-label="Course progress" value={percent} max="100" />
-        </div>
-        <a className="button secondary" href={link(id)}>Course overview</a>
-        <a className="student-player-chapters" href="#lesson-chapters">Course content</a>
-      </header> : <>
+      {lessonId ? <LessonHeader course={data} total={lessons.length} done={done} sidebarOpen={showSidebar}
+        toggleSidebar={toggleSidebar} toggleRef={toggleRef} displayName={displayName} /> : <>
         <a className="workspace-back" href="/app/classroom"><ArrowLeft size={16} aria-hidden="true" /> Classroom</a>
         <Header title={data.title} subtitle={data.name} action={<a className="button secondary" href={calendarUrl(id)}>Batch calendar</a>} />
       </>}
-      <div className={'curriculum-reader lesson-workspace' + (coding ? ' coding-course' : '')}>
+      <div className={'curriculum-reader lesson-workspace' + (coding ? ' coding-course' : '') + (showSidebar ? '' : ' curriculum-collapsed')}>
         <div className="lesson-column">
-          <section className="panel lesson-pane" aria-labelledby={lessonId ? 'player-lesson-title' : 'phase-lesson'}>
-            {lessonId ? <State resource={lesson}>{item => item && (coding ? <Suspense fallback={<p role="status">Loading code editor…</p>}>
-              <CodingWorkspace key={lessonPath} title={item.title} description={item.description}
-                draftScope={'classroom:code:' + learnerId + ':' + id + ':' + lessonId} />
-            </Suspense> : <div className="lesson-reading">
-              {item.type !== 'VIDEO' && <div className="lesson-markdown"><Markdown>{item.description}</Markdown></div>}
-              {item.awaitingProvider && <p>Assessment unavailable until its evaluation provider is connected.</p>}
-              {item.type === 'VIDEO' && <ProtectedVideo key={lessonPath} path={lessonPath} title={item.title} />}
-              {item.type === 'PDF' && item.canDownload && <p><a href={'/api/v1/' + lessonPath + '/file'}>Download lesson PDF</a></p>}
-              {item.type === 'PDF' && !item.canDownload && <p>The lesson PDF is unavailable.</p>}
-              {navigation}
-            </div>)}</State> : <div className="student-course-overview">
+          <section className="panel lesson-pane" aria-labelledby={lessonId && current ? 'player-lesson-title' : !lessonId ? 'phase-lesson' : undefined}>
+            {lessonId && current && <LessonHeading course={data} module={module} item={current}
+              number={lessons.findIndex(item => item.id === lessonId) + 1} bookmark={bookmarks.includes(lessonId)}
+              onBookmark={toggleBookmark} lessonUrl={link(id, lessonId)}
+              file={lesson.data?.canDownload ? '/api/v1/' + lessonPath + '/file' : null} />}
+            {lessonId ? <State resource={lesson}>{item => item && <>
+              {coding ? <Suspense fallback={<p className="lesson-reading" role="status">Loading code editor…</p>}>
+                <CodingWorkspace key={lessonPath} title={item.title} description={item.description}
+                  draftScope={'classroom:code:' + learnerId + ':' + id + ':' + lessonId} />
+              </Suspense> : <div className="lesson-reading">
+                {item.type !== 'VIDEO' && item.description && <div className="lesson-markdown"><Markdown>{item.description}</Markdown></div>}
+                {item.awaitingProvider && <p>Assessment unavailable until its evaluation provider is connected.</p>}
+                {item.type === 'VIDEO' && <ProtectedVideo key={lessonPath} path={lessonPath} title={item.title} />}
+                {item.type === 'PDF' && item.canDownload && <p>Open the protected PDF using the download control above.</p>}
+                {item.type === 'PDF' && !item.canDownload && <p>The lesson PDF is unavailable.</p>}
+                {item.type === 'NOTES' && !item.description && <p>No lesson notes have been added.</p>}
+              </div>}
+              <LessonTools key={lessonId} enrollment={id} item={item} lessonPath={lessonPath} resources={data.resources} isActive={data.status === 'ACTIVE'} />
+              <LessonNavigation enrollment={id} previous={previous} next={next} completed={item.completedAt} />
+            </>}</State> : <div className="student-course-overview">
               <h2 id="phase-lesson">Course Progress</h2>
-              <div className="workspace-course-progress"><span>Lessons completed</span><strong>{percent}%</strong>
-                <progress aria-label="Course progress" value={percent} max="100" />
-              </div>
-              <p>{lessons.length ? `${done} of ${lessons.length} lessons completed` : 'No lessons available yet'}</p>
+              <CourseProgress total={lessons.length} done={done} />
               {open.length > 0 && <a className="button primary" href={link(id, open[0].id)}>Open first lesson <ArrowRight size={16} aria-hidden="true" /></a>}
               {data.status === 'ACTIVE' && <a className="button secondary" href="#course-library">Course Library</a>}
             </div>}
           </section>
-          {lesson.data && <LessonTools key={lessonId} enrollment={id} item={lesson.data} lessonPath={lessonPath} resources={data.resources} isActive={data.status === 'ACTIVE'} />}
         </div>
-        <aside className="panel lesson-sidebar" id="lesson-chapters" aria-label="Chapters" hidden={coding && !showChapters}>
-          <div className="chapter-heading"><h2>{lessonId ? 'Course content' : 'Chapters'}</h2><small>{data.modules.length} {data.modules.length === 1 ? 'chapter' : 'chapters'}</small></div>
-          {coding && <label className="student-player-search coding-course-search">
-            <Search size={17} aria-hidden="true" />
-            <input type="search" aria-label="Search content" placeholder="Search content" value={search} onChange={event => setSearch(event.target.value)} />
-          </label>}
-          <div className="chapter-list" role="region" aria-label="Chapter list" tabIndex={0}>{chapters.length ? chapters.map(module => <details key={module.id} className="chapter"
-            open={!lessonId || Boolean(needle) || module.lessons.some(item => item.id === lessonId)}>
-            <summary><span className="chapter-title">{module.title}</span>
-              <small>{statuses[module.state]} · {module.doneCount}/{module.requiredCount} required</small></summary>
-            <small className="chapter-dates">Release {date(module.releasesAt, data.timezone)} · Deadline {date(module.deadlineAt, data.timezone)} ({data.timezone})</small>
-            <ul className="chapter-lessons">{module.lessons.map(item => {
-              const Icon = !item.open ? LockKeyhole : item.completedAt ? CircleCheck : item.type === 'VIDEO' ? Play : FileText;
-              return <li key={item.id}>
-                {item.open ? <a className="chapter-lesson" href={link(id, item.id)} aria-current={lessonId === item.id ? 'page' : undefined}><Icon size={16} aria-hidden="true" />{item.title}</a> :
-                  <span className="chapter-lesson is-locked"><Icon size={16} aria-hidden="true" />{item.title} · Locked</span>}
-              </li>;
-            })}</ul>
-          </details>) : <p>{needle ? 'No lessons match your search.' : 'No chapters available yet.'}</p>}</div>
-        </aside>
+        <Curriculum course={data} current={lessonId} modules={chapters} total={lessons.length} done={done} hidden={!showSidebar}
+          search={search} onSearch={setSearch} toggleSidebar={toggleSidebar} bookmarks={bookmarks}
+          onlyBookmarks={onlyBookmarks} toggleBookmarks={() => setOnlyBookmarks(value => !value)} />
       </div>
       {!lessonId && data.status === 'ACTIVE' && <div id="course-library" className="student-course-library">
         <h2>Course Library</h2>
@@ -169,11 +337,11 @@ function Course({ id, lessonId, learnerId }) {
   }}</State>;
 }
 
-export default function AssignedClassroom({ learnerId }) {
+export default function AssignedClassroom({ learnerId, displayName }) {
   const params = new URLSearchParams(location.search);
   const id = params.get('enrollment');
   const courses = useResource(signal => id ? Promise.resolve([]) : classroomApi('learning/enrollments', { signal }), [id]);
-  if (id) return <Course id={id} lessonId={params.get('lesson')} learnerId={learnerId} />;
+  if (id) return <Course key={id} id={id} lessonId={params.get('lesson')} learnerId={learnerId} displayName={displayName} />;
   return <>
     <Header title="My courses" subtitle="Open an assigned course to continue learning or review your progress." />
     <section className="student-enrollments" aria-labelledby="assigned-courses">

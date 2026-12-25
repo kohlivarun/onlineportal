@@ -1,11 +1,14 @@
-import { Bell, BookOpen, Building2, CalendarDays, ClipboardCheck, GraduationCap, LayoutDashboard, Settings, UserRound, Users } from 'lucide-react';
+import { Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumnIncreasing, CircleHelp, ClipboardCheck, GraduationCap, LayoutDashboard, RotateCcw, Search, Settings, UserRound, Users } from 'lucide-react';
 
 const learnerLinks = [
-  ['Dashboard', '/app/dashboard', LayoutDashboard],
+  ['Overview', '/app/dashboard', LayoutDashboard],
   ['My courses', '/app/classroom', BookOpen],
-  ['Calendar', '/app/calendar', CalendarDays],
-  ['My attendance', '/app/attendance', ClipboardCheck],
+  ['My schedule', '/app/calendar', CalendarDays],
+  ['Attendance', '/app/attendance', ClipboardCheck],
+  ['Batch progress', '/app/dashboard#batch-progress', ChartNoAxesColumnIncreasing],
+  ['Revision notebook', '/app/dashboard#revision', RotateCcw],
   ['Notifications', '/app/notifications', Bell],
+  ['Help & support', 'mailto:support@codingblocks.com', CircleHelp],
 ];
 
 export function ClassroomBrand() {
@@ -16,30 +19,47 @@ export function ClassroomBrand() {
 }
 
 function StudentWorkspace({ user, path, children }) {
-  const primary = [learnerLinks[0], learnerLinks[1], learnerLinks.at(-1)];
   const isLesson = path === '/app/classroom' && new URLSearchParams(location.search).has('lesson');
   if (isLesson) return <main className="student-lesson-page" id="main">{children}</main>;
+  const initials = user.displayName.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+  const dashboard = path === '/app/dashboard';
   return <div className="student-workspace">
     <a href="#main" className="student-skip-link">Skip to content</a>
-    <header className="student-topbar">
-      <div className="student-topbar-inner">
+    <div className="student-workspace-grid">
+      <aside className="student-sidebar">
         <a className="student-brand" href="/app/dashboard" aria-label="Coding Blocks Classroom dashboard">
           <img src="/cb-brand/coding-blocks-icon.png" width="36" height="36" alt="" />
-          <span><strong>Coding Blocks</strong><small>Classroom · learning portal</small></span>
+          <span className="student-brand-label"><strong>Coding Blocks</strong><small>Classroom</small></span>
         </a>
-        <details className="student-menu">
-          <summary><UserRound size={17} aria-hidden="true" />{user.displayName}</summary>
-          <div><a href="/app/account">Account</a><a href="/app/calendar">Calendar</a><a href="/app/attendance">My attendance</a></div>
-        </details>
+        <nav className="student-navigation" aria-label="Student navigation">
+          {learnerLinks.map(([label, href, Icon]) => <a href={href} key={href} aria-current={path === href ? 'page' : undefined} title={label}>
+            <span className="student-nav-icon"><Icon size={18} aria-hidden="true" /></span><span className="student-nav-label">{label}</span>
+          </a>)}
+        </nav>
+        <a href="/app/account" className="student-sidebar-account" aria-label="Student account">
+          <span className="student-avatar" aria-hidden="true">{initials}</span>
+          <span className="student-nav-label"><strong>{user.displayName}</strong><small>Student account</small></span>
+        </a>
+      </aside>
+      <div className="student-body">
+        <header className="student-topbar">
+          <div className="student-topbar-inner">
+            <strong>{dashboard ? 'Student dashboard' : 'Classroom'}</strong>
+            <div className="student-topbar-actions">
+              {dashboard && <form className="student-course-search" action="/app/dashboard#dashboard-courses">
+                <Search size={16} aria-hidden="true" />
+                <input name="q" type="search" aria-label="Search your courses" placeholder="Search your courses…" maxLength={150}
+                  defaultValue={new URLSearchParams(location.search).get('q') ?? ''} />
+              </form>}
+              <details className="student-menu">
+                <summary aria-label="Account menu"><span className="student-avatar" aria-hidden="true">{initials}</span></summary>
+                <div><a href="/app/account">Account</a><a href="/app/calendar">Calendar</a><a href="/app/attendance">My attendance</a></div>
+              </details>
+            </div>
+          </div>
+        </header>
+        <main className="student-workspace-content" id="main">{children}</main>
       </div>
-    </header>
-    <div className="student-workspace-grid">
-      <nav className="student-navigation" aria-label="Student navigation">
-        {primary.map(([label, href, Icon]) => <a href={href} key={href} aria-current={path === href ? 'page' : undefined}>
-          <span><Icon size={16} aria-hidden="true" /></span>{label}
-        </a>)}
-      </nav>
-      <main className="student-workspace-content" id="main">{children}</main>
     </div>
   </div>;
 }

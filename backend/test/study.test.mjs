@@ -121,7 +121,8 @@ test('private study data, secure playback and estimated video resume', async t =
   assert.equal(studyDashboard.resume.lessonId, reading.id);
   assert.equal(studyDashboard.revision[0].revision, 'NEEDS_REVISION');
   assert.equal('note' in studyDashboard.revision[0], false);
-  assert.deepEqual(await request(dashboardPath, 200, other), { resume: null, revision: [] });
+  assert.deepEqual(studyDashboard.comparison, { enrollmentId: enrollment.id, benchmark: null });
+  assert.deepEqual(await request(dashboardPath, 200, other), { resume: null, revision: [], comparison: null });
   const staffView = await request(admin + enrollment.id + '/progress', 200, staff);
   assert.equal(JSON.stringify(staffView).includes('Private fixture notes'), false);
 
@@ -179,6 +180,24 @@ test('private study data, secure playback and estimated video resume', async t =
       const player = page.locator('.student-lesson-page');
       await player.waitFor();
       assert.equal(await player.evaluate(element => getComputedStyle(element).colorScheme), 'light');
+      await page.getByRole('heading', { name: 'First reading', exact: true }).waitFor();
+      const chapters = page.getByRole('complementary', { name: 'Chapters' });
+      const searchContent = chapters.getByRole('searchbox', { name: 'Search content' });
+      await searchContent.fill('YouTube');
+      await chapters.getByRole('link', { name: 'YouTube lesson' }).waitFor();
+      assert.equal(await chapters.getByRole('link', { name: 'First reading' }).count(), 0);
+      await searchContent.clear();
+      const bookmark = page.getByRole('button', { name: 'Bookmark lesson in this browser' });
+      await bookmark.click();
+      await page.getByText('Lesson bookmarked in this browser.').waitFor();
+      await page.reload();
+      await bookmark.waitFor();
+      assert.equal(await bookmark.getAttribute('aria-pressed'), 'true');
+      const savedOnly = chapters.getByRole('button', { name: 'Show bookmarked lessons' });
+      await savedOnly.click();
+      await chapters.getByRole('link', { name: 'First reading' }).waitFor();
+      assert.equal(await chapters.getByRole('link', { name: 'YouTube lesson' }).count(), 0);
+      await savedOnly.click();
       await page.getByRole('button', { name: 'Overview', exact: true }).click();
       await page.getByRole('heading', { name: 'Lesson overview', exact: true }).waitFor();
       await page.getByRole('button', { name: 'Notes', exact: true }).click();
@@ -196,7 +215,18 @@ test('private study data, secure playback and estimated video resume', async t =
       assert.equal(await resume.getAttribute('href'), '/app/classroom?enrollment=' + enrollment.id + '&lesson=' + reading.id);
       await page.getByRole('region', { name: 'Worth revisiting' }).getByRole('link', { name: 'First reading' }).waitFor();
       await page.getByRole('region', { name: 'Learning activity' }).getByRole('list').waitFor();
+      const studentNav = page.getByRole('navigation', { name: 'Student navigation' });
+      const main = page.getByRole('main');
+      assert.equal(await studentNav.getByRole('link', { name: 'Overview' }).getAttribute('aria-current'), 'page');
+      assert.ok((await studentNav.boundingBox()).x < (await main.boundingBox()).x);
+      await page.getByRole('region', { name: 'Batch progress' }).getByText(/at least three other active learners/).waitFor();
+      const search = page.getByRole('searchbox', { name: 'Search your courses' });
+      await search.fill('no such course');
+      await search.press('Enter');
+      await page.getByText('No active or upcoming courses match this search.').waitFor();
       await page.setViewportSize({ width: 420, height: 900 });
+      assert.ok((await studentNav.boundingBox()).x < (await main.boundingBox()).x);
+      assert.ok(await studentNav.getByRole('link', { name: 'My schedule' }).isVisible());
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth === window.innerWidth), true);
       await page.goto(courseUrl);
       await page.getByRole('link', { name: 'Resume First reading' }).waitFor();
@@ -226,6 +256,14 @@ test('private study data, secure playback and estimated video resume', async t =
 
   await request(noteRoute + '/note', 200, learner, 'PUT', { note: null });
   assert.equal((await request(noteRoute + '/study', 200, learner)).note, null);
+  const peers = await Promise.all(['Peer one', 'Peer two', 'Peer three'].map(name => actor(name)));
+  const peerEnrollments = await db.enrollment.createManyAndReturn({
+    data: peers.map(peer => ({ userId: peer.id, batchId: batch.id, grantedAt: at(-100) })),
+  });
+  await db.lessonCompletion.createMany({ data: [video.id, reading.id].map(batchLessonId => ({
+    enrollmentId: peerEnrollments[0].id, batchLessonId, batchId: batch.id, reviewerId: staff.id, completedAt: at(-1),
+  })) });
+  assert.deepEqual((await request(dashboardPath, 200, learner)).comparison, { enrollmentId: enrollment.id, benchmark: 50 });
   beforeProviderReturns = async () => {
     await db.enrollment.update({ where: { id: enrollment.id }, data: { revokedAt: new Date() } });
   };

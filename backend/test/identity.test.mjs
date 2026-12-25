@@ -189,6 +189,12 @@ test('Classroom identity against migrated PostgreSQL', async t => {
       await page.getByRole('button', { name: 'Sign out' }).click();
       await page.waitForURL('**/sign-in');
       assert.ok(await page.getByRole('heading', { name: 'Sign in' }).isVisible());
+      const intro = page.getByRole('region', { name: 'About Classroom' });
+      const form = page.getByRole('region', { name: 'Classroom sign-in' });
+      assert.ok((await intro.boundingBox()).y < (await form.boundingBox()).y);
+      await page.setViewportSize({ width: 1366, height: 850 });
+      const introDesktop = await intro.boundingBox();
+      assert.ok(introDesktop.x + introDesktop.width <= (await form.boundingBox()).x);
       await page.route('https://accounts.google.com/**', route => route.abort());
       const authorization = page.waitForRequest(request =>
         request.isNavigationRequest() && request.url().startsWith('https://accounts.google.com/o/oauth2/v2/auth?'));

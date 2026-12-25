@@ -252,7 +252,7 @@ test('shared lecture roster, attendance authority, history and calendar', async 
       await page.goto(config.APP_ORIGIN + '/app/attendance');
       await page.getByRole('heading', { name: 'My attendance' }).waitFor();
       await page.getByText('Attendance · 100%', { exact: true }).waitFor();
-      await page.getByRole('link', { name: 'Calendar' }).click();
+      await page.getByRole('main').getByRole('link', { name: 'Calendar' }).click();
       await page.getByRole('combobox', { name: /^View/ }).selectOption('agenda');
       await page.getByRole('combobox', { name: /^Event type/ }).selectOption('LECTURE');
       const entry = page.locator('.calendar-entry').filter({ hasText: 'Upcoming shared lecture' });
