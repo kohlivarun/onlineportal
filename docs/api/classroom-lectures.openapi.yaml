@@ -1,0 +1,255 @@
+openapi: 3.1.0
+info:
+  title: Classroom shared lectures and attendance
+  version: 0.1.0
+servers:
+  - url: http://127.0.0.1:18140/api/v1
+security:
+  - Session: []
+paths:
+  /admin/lectures:
+    get:
+      summary: List the latest 100 lectures for an administrator with MFA
+      responses:
+        '200': { description: Lecture list and truncation flag }
+    post:
+      summary: Schedule a lecture within the selected batch windows
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LectureDraft'
+      responses:
+        '201': { description: New scheduled lecture }
+        '422': { description: Lecture is outside a participating batch }
+  /admin/lectures/batches:
+    get:
+      summary: List the 100 most recently scheduled batches
+      responses:
+        '200': { description: Batch ID, name, dates and course title }
+  /admin/lectures/{id}/{action}:
+    parameters:
+      - { $ref: '#/components/parameters/Lecture' }
+      - { name: action, in: path, required: true, schema: { type: string, enum: [freeze, complete, cancel] } }
+    post:
+      summary: Freeze a roster, complete a lecture, or cancel a scheduled lecture
+      responses:
+        '200': { description: Updated lecture }
+        '409': { description: Timing or lecture status prevents the action }
+  /admin/lectures/{id}/roster:
+    parameters: [{ $ref: '#/components/parameters/Lecture' }, { $ref: '#/components/parameters/After' }]
+    get:
+      summary: Read audience, attendance totals and a page of the frozen roster
+      responses:
+        '200': { description: Lecture, attendance counts, roster rows and page cursor }
+  /admin/lectures/{id}/roster/{userId}:
+    parameters: [{ $ref: '#/components/parameters/Lecture' }, { $ref: '#/components/parameters/Learner' }]
+    put:
+      summary: Mark or correct one learner's attendance
+      requestBody: { $ref: '#/components/requestBodies/Mark' }
+      responses:
+        '200': { description: Attendance status and revision }
+        '409': { description: Stale revision or cancelled lecture }
+  /organizations/{organizationId}/batches/{batchId}/lectures:
+    parameters: [{ $ref: '#/components/parameters/Organization' }, { $ref: '#/components/parameters/Batch' }]
+    get:
+      summary: List lectures for an authorized institution batch
+      responses:
+        '200': { description: Scoped lecture list }
+        '404': { description: Batch is outside scope }
+  /organizations/{organizationId}/batches/{batchId}/lectures/{id}/roster:
+    parameters:
+      - { $ref: '#/components/parameters/Organization' }
+      - { $ref: '#/components/parameters/Batch' }
+      - { $ref: '#/components/parameters/Lecture' }
+      - { $ref: '#/components/parameters/After' }
+    get:
+      summary: Read only the institution's roster entries for a selected batch
+      responses:
+        '200': { description: Scoped roster, totals and page cursor }
+        '404': { description: Batch or lecture is outside scope }
+  /organizations/{organizationId}/batches/{batchId}/lectures/{id}/roster/{userId}:
+    parameters:
+      - { $ref: '#/components/parameters/Organization' }
+      - { $ref: '#/components/parameters/Batch' }
+      - { $ref: '#/components/parameters/Lecture' }
+      - { $ref: '#/components/parameters/Learner' }
+    put:
+      summary: Mark or correct attendance solely owned by the institution
+      requestBody: { $ref: '#/components/requestBodies/Mark' }
+      responses:
+        '200': { description: Attendance status and revision }
+        '403': { description: Shared entry requires a platform administrator }
+        '404': { description: Roster entry is outside scope }
+        '409': { description: Stale revision or cancelled lecture }
+  /learning/lectures/{id}:
+    parameters: [{ $ref: '#/components/parameters/Lecture' }]
+    get:
+      summary: Read lecture details for a currently enrolled learner
+      responses:
+        '200': { description: Lecture details with a meeting link only during the online lecture }
+        '404': { description: Lecture is cancelled or unavailable to the learner }
+  /learning/attendance:
+    get:
+      summary: Read the learner's own attendance percentage and history
+      responses:
+        '200': { description: Counts, nullable percentage, latest 100 entries and truncation flag }
+  /admin/lectures/{id}/batches/{batchId}/attendance-template:
+    parameters: [{ $ref: '#/components/parameters/Lecture' }, { $ref: '#/components/parameters/Batch' }]
+    post:
+      summary: Download a prefilled attendance workbook for the frozen roster
+      responses:
+        '200':
+          description: Scoped XLSX workbook attachment
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '409': { description: Lecture roster is unfrozen or cancelled }
+  /admin/lectures/{id}/batches/{batchId}/attendance-imports:
+    parameters: [{ $ref: '#/components/parameters/Lecture' }, { $ref: '#/components/parameters/Batch' }]
+    get:
+      summary: List up to 50 confirmed imports for this lecture and batch
+      responses:
+        '200': { description: Scoped imports, operator names, counts and a truncation flag }
+  /admin/lectures/{id}/batches/{batchId}/attendance-imports/preview:
+    parameters: [{ $ref: '#/components/parameters/Lecture' }, { $ref: '#/components/parameters/Batch' }]
+    post:
+      summary: Validate a workbook and preview its attendance changes
+      requestBody:
+        required: true
+        content:
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+            schema: { type: string, format: binary }
+      responses:
+        '200': { description: Preview ID, proposed changes, expiry and validation errors }
+        '413': { description: Workbook exceeds the upload size limit }
+        '422': { description: Workbook format or content is unsupported }
+  /admin/lectures/{id}/batches/{batchId}/attendance-imports/{importId}/confirm:
+    parameters: [{ $ref: '#/components/parameters/Lecture' }, { $ref: '#/components/parameters/Batch' }, { $ref: '#/components/parameters/Import' }]
+    post:
+      summary: Atomically apply a valid preview and record audited changes
+      responses:
+        '200': { description: Idempotent confirmation ID, timestamp and changed row count }
+        '409': { description: Roster revisions or preview expiry prevent confirmation }
+        '422': { description: Preview contains errors or has no changes }
+  /admin/lectures/{id}/batches/{batchId}/attendance-imports/{importId}/errors:
+    parameters: [{ $ref: '#/components/parameters/Lecture' }, { $ref: '#/components/parameters/Batch' }, { $ref: '#/components/parameters/Import' }]
+    get:
+      summary: Download the operator’s preview error report as CSV
+      responses:
+        '200':
+          description: Validation errors attachment
+          content:
+            text/csv:
+              schema: { type: string }
+        '404': { description: Preview is unavailable or expired }
+  /admin/lectures/batches/{batchId}/attendance-trend:
+    parameters: [{ $ref: '#/components/parameters/Batch' }, { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }]
+    get:
+      summary: Read batch attendance trends in the batch timezone
+      responses:
+        '200': { description: Batch totals, daily totals and per-lecture attendance for a date range up to 90 days }
+        '404': { description: Batch is outside scope }
+  /organizations/{organizationId}/batches/{batchId}/lectures/{id}/attendance-template:
+    parameters: [{ $ref: '#/components/parameters/Organization' }, { $ref: '#/components/parameters/Batch' }, { $ref: '#/components/parameters/Lecture' }]
+    post:
+      summary: Download a prefilled attendance workbook for the frozen roster
+      responses:
+        '200':
+          description: Scoped XLSX workbook attachment
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '409': { description: Lecture roster is unfrozen or cancelled }
+  /organizations/{organizationId}/batches/{batchId}/lectures/{id}/attendance-imports:
+    parameters: [{ $ref: '#/components/parameters/Organization' }, { $ref: '#/components/parameters/Batch' }, { $ref: '#/components/parameters/Lecture' }]
+    get:
+      summary: List up to 50 confirmed imports for this lecture and batch
+      responses:
+        '200': { description: Scoped imports, operator names, counts and a truncation flag }
+  /organizations/{organizationId}/batches/{batchId}/lectures/{id}/attendance-imports/preview:
+    parameters: [{ $ref: '#/components/parameters/Organization' }, { $ref: '#/components/parameters/Batch' }, { $ref: '#/components/parameters/Lecture' }]
+    post:
+      summary: Validate a workbook and preview its attendance changes
+      requestBody:
+        required: true
+        content:
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+            schema: { type: string, format: binary }
+      responses:
+        '200': { description: Preview ID, proposed changes, expiry and validation errors }
+        '413': { description: Workbook exceeds the upload size limit }
+        '422': { description: Workbook format or content is unsupported }
+  /organizations/{organizationId}/batches/{batchId}/lectures/{id}/attendance-imports/{importId}/confirm:
+    parameters: [{ $ref: '#/components/parameters/Organization' }, { $ref: '#/components/parameters/Batch' }, { $ref: '#/components/parameters/Lecture' }, { $ref: '#/components/parameters/Import' }]
+    post:
+      summary: Atomically apply a valid preview and record audited changes
+      responses:
+        '200': { description: Idempotent confirmation ID, timestamp and changed row count }
+        '409': { description: Roster revisions or preview expiry prevent confirmation }
+        '422': { description: Preview contains errors or has no changes }
+  /organizations/{organizationId}/batches/{batchId}/lectures/{id}/attendance-imports/{importId}/errors:
+    parameters: [{ $ref: '#/components/parameters/Organization' }, { $ref: '#/components/parameters/Batch' }, { $ref: '#/components/parameters/Lecture' }, { $ref: '#/components/parameters/Import' }]
+    get:
+      summary: Download the operator’s preview error report as CSV
+      responses:
+        '200':
+          description: Validation errors attachment
+          content:
+            text/csv:
+              schema: { type: string }
+        '404': { description: Preview is unavailable or expired }
+  /organizations/{organizationId}/batches/{batchId}/lecture-attendance-trend:
+    parameters: [{ $ref: '#/components/parameters/Organization' }, { $ref: '#/components/parameters/Batch' }, { $ref: '#/components/parameters/FromDate' }, { $ref: '#/components/parameters/ToDate' }]
+    get:
+      summary: Read batch attendance trends in the batch timezone
+      responses:
+        '200': { description: Batch totals, daily totals and per-lecture attendance for a date range up to 90 days }
+        '404': { description: Batch is outside scope }
+components:
+  securitySchemes:
+    Session: { type: apiKey, in: cookie, name: classroom_session }
+  parameters:
+    Organization: { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+    Batch: { name: batchId, in: path, required: true, schema: { type: string, format: uuid } }
+    Lecture: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    Learner: { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    Import: { name: importId, in: path, required: true, schema: { type: string, format: uuid } }
+    FromDate: { name: from, in: query, required: true, description: Inclusive local date, schema: { type: string, format: date } }
+    ToDate: { name: to, in: query, required: true, description: Exclusive local date, schema: { type: string, format: date } }
+    After: { name: after, in: query, schema: { type: string, format: uuid } }
+  requestBodies:
+    Mark:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [status, revision, remarks]
+            properties:
+              status: { type: string, enum: [NOT_MARKED, PRESENT, ABSENT, LATE, EXCUSED] }
+              revision: { type: integer, minimum: 0 }
+              remarks: { type: [string, 'null'], maxLength: 1000 }
+  schemas:
+    LectureDraft:
+      type: object
+      additionalProperties: false
+      required: [title, description, type, batchIds, startsAt, endsAt, timezone]
+      properties:
+        title: { type: string, maxLength: 180 }
+        description: { type: string, maxLength: 4000 }
+        type: { type: string, enum: [CLASSROOM, ONLINE] }
+        timezone: { type: string, maxLength: 80 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        batchIds:
+          type: array
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        instructor: { type: string, maxLength: 120 }
+        venue: { type: string, maxLength: 240 }
+        meetingUrl: { type: string, format: uri, maxLength: 2048 }

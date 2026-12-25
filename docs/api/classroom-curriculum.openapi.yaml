@@ -1,0 +1,172 @@
+openapi: 3.1.0
+info:
+  title: Classroom curriculum and enrollment
+  version: 0.1.0
+servers:
+  - url: http://127.0.0.1:18140/api/v1
+security:
+  - Session: []
+paths:
+  /admin/curriculum/courses:
+    get:
+      summary: List course masters and versions
+      responses:
+        '200': { description: Staff course inventory }
+    post:
+      summary: Create a course and first draft
+      description: Requires SUPER_ADMIN. Body contains slug, title and description.
+      responses:
+        '201': { description: Course and initial draft }
+  /admin/curriculum/courses/{id}/versions:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      summary: Clone the latest published version into a draft
+      responses:
+        '201': { description: New draft }
+        '409': { description: An unpublished draft already exists }
+  /admin/curriculum/versions/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: Read ordered modules, lessons and resources
+      responses:
+        '200': { description: Curriculum version }
+    put:
+      summary: Replace a draft
+      description: Requires SUPER_ADMIN. Body contains revision, title, description, modules and resources.
+      responses:
+        '200': { description: Updated draft with incremented revision }
+        '409': { description: Stale or published version }
+  /admin/curriculum/versions/{id}/publish:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      summary: Publish the reviewed version
+      description: Requires SUPER_ADMIN and the current revision in the body.
+      responses:
+        '200': { description: Published version }
+        '409': { description: Stale revision }
+        '422': { description: Curriculum is empty or contains empty sections }
+  /admin/curriculum/batches:
+    get:
+      summary: List batches and pinned versions
+      responses:
+        '200': { description: Batch inventory }
+    post:
+      summary: Schedule a batch from a published course
+      description: Body contains versionId, name, timezone, startsAt, endsAt and a schedule for each module.
+      responses:
+        '201': { description: Scheduled batch }
+        '422': { description: Invalid dates or mismatched curriculum version }
+  /admin/curriculum/batches/{id}/enrollments:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: Read the batch roster
+      responses:
+        '200': { description: Batch and latest enrollment rows }
+    post:
+      summary: Grant access to a verified learner
+      description: Body contains learner as an account UUID or email.
+      responses:
+        '200': { description: Existing or newly granted enrollment }
+        '409': { description: Enrollment is revoked and requires a restoration workflow }
+  /admin/curriculum/enrollments/{id}/revoke:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    post:
+      summary: Revoke access and record the actor
+      responses:
+        '200': { description: Revoked enrollment }
+  /admin/curriculum/enrollments/{id}/progress:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: Read staff-scoped progress
+      responses:
+        '200': { description: Module states and per-lesson evidence }
+  /admin/curriculum/enrollments/{id}/lessons/{lessonId}/review:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/LessonId' }]
+    post:
+      summary: Record reviewed completion with server time
+      responses:
+        '200': { description: New or existing evidence }
+        '403': { description: Lesson is unavailable for review }
+        '422': { description: Assessment provider is pending }
+  /learning/enrollments:
+    get:
+      summary: List the signed-in learner's assignments
+      responses:
+        '200': { description: Courses and enrollment status }
+  /learning/enrollments/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: Read the learner's outline
+      responses:
+        '200': { description: Schedule, module state and evidence }
+        '403': { description: Access has ended }
+        '404': { description: Unknown or unowned enrollment }
+  /learning/enrollments/{id}/lessons/{lessonId}:
+    parameters: [{ $ref: '#/components/parameters/Id' }, { $ref: '#/components/parameters/LessonId' }]
+    get:
+      summary: Read released lesson text after checking prerequisites
+      responses:
+        '200': { description: Accessible lesson and assessment availability }
+        '403': { description: Lesson is locked or access has ended }
+        '404': { description: Unrelated lesson or enrollment }
+  /learning/enrollments/{id}/resources/{resourceId}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: resourceId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Get an external course resource link
+      responses:
+        '200': { description: Authorized HTTPS link }
+        '403': { description: Enrollment is inactive }
+        '404': { description: Unrelated resource or enrollment }
+        '503': { description: Private delivery is pending }
+  /admin/curriculum/versions/{id}/archive:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    put:
+      summary: Archive or restore a published version with a superadmin session
+      description: An archived version cannot be scheduled into a new batch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [archived]
+              additionalProperties: false
+              properties:
+                archived: { type: boolean }
+      responses:
+        '200': { description: Updated version }
+        '409': { description: Version is an unpublished draft }
+  /learning/enrollments/{id}/lessons/{lessonId}/file:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: lessonId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Download a revealed PDF lesson as an authorized learner
+      responses:
+        '200': { description: Private PDF attachment }
+        '403': { description: Enrollment or lesson access is unavailable }
+        '404': { description: Lesson or file is unavailable }
+        '503': { description: Private file storage is unconfigured }
+  /learning/enrollments/{id}/resources/{resourceId}/file:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+      - { name: resourceId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Download a PDF or ZIP resource for an active enrollment
+      responses:
+        '200': { description: Private PDF or ZIP attachment }
+        '403': { description: Enrollment is inactive }
+        '404': { description: Resource or file is unavailable }
+        '503': { description: Private file storage is unconfigured }
+components:
+  securitySchemes:
+    Session:
+      type: apiKey
+      in: cookie
+      name: __Host-classroom_session
+      description: Loopback HTTP uses classroom_session.
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    LessonId: { name: lessonId, in: path, required: true, schema: { type: string, format: uuid } }

@@ -1,0 +1,128 @@
+openapi: 3.1.0
+info:
+  title: Classroom engagement and calendar
+  version: 0.1.0
+servers:
+  - url: http://127.0.0.1:18140/api/v1
+security:
+  - Session: []
+paths:
+  /learning/calendar:
+    get:
+      summary: Read an enrollment-scoped schedule
+      description: Uses authoritative batch and release dates. The end of the range is exclusive. The range is at most 45 days.
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: enrollmentId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Calendar timezone and entries, with a truncation flag }
+        '400': { description: Invalid range or enrollment identifier }
+        '403': { description: Enrollment has ended or is revoked }
+        '404': { description: Filtered enrollment is unavailable to this user }
+  /learning/activity:
+    get:
+      summary: Read personal learning activity based on recorded completions
+      responses:
+        '200': { description: Current and longest streak, recent daily completion counts, and latest activity timestamp }
+  /learning/enrollments/{enrollmentId}/announcements:
+    parameters: [{ $ref: '#/components/parameters/Enrollment' }]
+    get:
+      summary: Read the latest published announcements and private read timestamps for an active enrollment
+      responses:
+        '200': { description: Up to 100 announcements and a truncation flag }
+        '403': { description: Enrollment is inactive }
+        '404': { description: Enrollment is unavailable to this user }
+  /learning/enrollments/{enrollmentId}/events/{eventId}:
+    parameters: [{ $ref: '#/components/parameters/Enrollment' }, { $ref: '#/components/parameters/Event' }]
+    get:
+      summary: View an authorized event
+      description: Meeting URLs are present only within the event window for active, authorized learners.
+      responses:
+        '200': { description: Published event details }
+        '403': { description: Enrollment is inactive }
+        '404': { description: Enrollment or event is unavailable }
+  /learning/enrollments/{enrollmentId}/events/{eventId}/read:
+    parameters: [{ $ref: '#/components/parameters/Enrollment' }, { $ref: '#/components/parameters/Event' }]
+    post:
+      summary: Mark a batch announcement as read
+      description: Requires the Classroom Origin header. Repeated requests return the original read timestamp.
+      responses:
+        '200': { description: Private read timestamp }
+        '403': { description: Enrollment is inactive or origin was rejected }
+        '404': { description: Enrollment or announcement is unavailable }
+  /admin/engagement/batches/{batchId}/events:
+    parameters: [{ $ref: '#/components/parameters/Batch' }]
+    get:
+      summary: List drafts, published events and canceled events for a batch
+      responses:
+        '200': { description: Batch dates and timezone, up to 100 events, and a truncation flag }
+        '403': { description: Administrator with verified MFA required }
+    post:
+      summary: Create a batch event draft
+      description: Requires administrator MFA and the Classroom Origin header. The event dates must fit within the batch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventDraft' }
+      responses:
+        '201': { description: Event draft }
+        '400': { description: Invalid fields or date range }
+        '403': { description: Administrator with verified MFA and Classroom origin required }
+  /admin/engagement/batches/{batchId}/events/{eventId}/{action}:
+    parameters:
+      - { $ref: '#/components/parameters/Batch' }
+      - { $ref: '#/components/parameters/Event' }
+      - { name: action, in: path, required: true, schema: { type: string, enum: [publish, cancel] } }
+    post:
+      summary: Publish or cancel an event and record the administrator and timestamp
+      responses:
+        '200': { description: Event status }
+        '403': { description: Administrator with verified MFA and Classroom origin required }
+        '404': { description: Event does not belong to the batch }
+        '409': { description: Canceled or ended event cannot be published }
+  /learning/notifications:
+    get:
+      summary: Read the learner's batch, institutional and individual announcements
+      responses:
+        '200': { description: Latest 100 authorized announcements with enrollment IDs and read state }
+  /admin/engagement/batches/{batchId}/audience:
+    parameters:
+      - { $ref: '#/components/parameters/Batch' }
+      - { name: q, in: query, schema: { type: string, maxLength: 120 } }
+    get:
+      summary: Find eligible recipient enrollments and institutions for this batch
+      responses:
+        '200': { description: Up to 50 results for each audience type and a truncation flag }
+components:
+  securitySchemes:
+    Session: { type: apiKey, in: cookie, name: classroom_session }
+  parameters:
+    Enrollment: { name: enrollmentId, in: path, required: true, schema: { type: string, format: uuid } }
+    Batch: { name: batchId, in: path, required: true, schema: { type: string, format: uuid } }
+    Event: { name: eventId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    EventDraft:
+      type: object
+      additionalProperties: false
+      required: [kind, title, description, startsAt, endsAt]
+      properties:
+        kind: { type: string, enum: [WEBINAR, TEST, GENERAL, ANNOUNCEMENT] }
+        title: { type: string, minLength: 1, maxLength: 180 }
+        description: { type: string, maxLength: 4000 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        targetEnrollmentId:
+          type: string
+          format: uuid
+          description: Optional single enrollment in the selected batch for an announcement.
+        targetOrganizationId:
+          type: string
+          format: uuid
+          description: Optional institution in the selected batch for an announcement.
+        meetingUrl:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: HTTPS meeting URL supported for webinars and general events.

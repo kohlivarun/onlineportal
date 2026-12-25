@@ -1,0 +1,149 @@
+@font-face {
+  font-family: 'Space Grotesk';
+  src: url('/cb-brand/fonts/space-grotesk-latin.woff2') format('woff2');
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+.classroom-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .65rem;
+  color: var(--ink);
+  font-size: 1.04rem;
+  font-weight: 750;
+  letter-spacing: -.03em;
+}
+
+.classroom-brand strong { color: var(--purple); }
+.classroom-brand:hover { text-decoration: none; }
+.workspace-sign-in { max-width: 35rem; padding: 2.5rem 0; }
+
+.classroom-workspace {
+  display: grid;
+  grid-template-columns: 225px minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.classroom-workspace :is(h1, h2, h3), .workspace-sidebar .classroom-brand {
+  font-family: 'Space Grotesk', Portal, system-ui, sans-serif;
+}
+
+.workspace-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow: auto;
+  padding: 1.4rem 1rem;
+  background: var(--deep);
+  color: #e7def2;
+}
+
+.workspace-sidebar .classroom-brand { color: #fff; margin: .1rem .3rem 1.8rem; }
+.workspace-sidebar .classroom-brand strong { display: block; color: #c7b3f8; }
+.workspace-sidebar nav { display: grid; gap: .3rem; }
+.workspace-sidebar nav a {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  border-radius: .6rem;
+  padding: .65rem .75rem;
+  color: inherit;
+  font-weight: 650;
+}
+.workspace-sidebar nav a[aria-current='page'] { background: #493474; color: #fff; }
+.workspace-sidebar nav a:hover { background: #392a54; text-decoration: none; }
+
+.workspace-body { min-width: 0; }
+.workspace-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 4.2rem;
+  padding: .65rem clamp(1rem, 4vw, 3rem);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.workspace-topbar > :is(span, a), .workspace-back { display: inline-flex; align-items: center; gap: .5rem; font-weight: 700; }
+.workspace-topbar > span { color: var(--muted); }
+.workspace-main { max-width: 1450px; margin: auto; padding: clamp(1rem, 3vw, 2.6rem); }
+.workspace-back { margin-bottom: 1rem; }
+.workspace-main .row, .workspace-sign-in .row { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+
+.account-banner {
+  margin-bottom: 1.25rem;
+  padding: clamp(1.15rem, 3vw, 2rem);
+  border-radius: .95rem;
+  background: linear-gradient(112deg, #24193c, #492f71);
+  color: #fff;
+}
+.account-banner .page-heading { align-items: center; margin: 0; }
+.account-banner .page-heading p { color: #e0d3f3; }
+.workspace-account-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.account-panel h2 { margin-bottom: 1rem; }
+.account-panel .session-list { margin: 0 0 1rem; }
+.account-panel .session-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+
+.workspace-course-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.workspace-course-grid .workspace-course-card { display: grid; align-content: start; gap: .65rem; }
+.workspace-course-card-top { display: flex; align-items: center; justify-content: space-between; gap: .65rem; }
+.workspace-course-icon { display: grid; place-items: center; width: 2.8rem; height: 2.8rem; border-radius: .7rem; background: #f2edff; color: #5938ae; }
+.workspace-course-status { padding: .2rem .6rem; border-radius: 2rem; background: #f3edf6; color: #624b73; font-size: .78rem; font-weight: 750; }
+.workspace-course-status[data-status='ACTIVE'] { background: #e7f5ed; color: #286246; }
+.workspace-course-card .button { justify-self: start; margin-top: .25rem; }
+
+.curriculum-reader.lesson-workspace { grid-template-columns: minmax(0, 1fr) clamp(255px, 26vw, 350px); }
+.lesson-workspace .lesson-pane { position: relative; overflow: hidden; padding: 0; }
+.lesson-reading { min-height: 16rem; padding: clamp(1.15rem, 3vw, 2rem) clamp(2.8rem, 5vw, 4rem); }
+.lesson-reading h2 { margin-bottom: .9rem; }
+.lesson-overview { display: grid; place-content: center; justify-items: center; text-align: center; }
+.lesson-overview svg { margin-bottom: .7rem; color: var(--purple); }
+.lesson-markdown { max-width: 76ch; overflow-wrap: anywhere; }
+.lesson-markdown :is(p, ul, ol, pre) { margin-bottom: .85rem; }
+.lesson-arrows { position: absolute; inset: 50% .45rem auto; display: grid; grid-template-columns: 1fr 1fr; transform: translateY(-50%); pointer-events: none; }
+.lesson-arrows .lesson-arrow {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: .65rem;
+  background: #302346;
+  color: #fff;
+  pointer-events: auto;
+}
+.lesson-arrows .lesson-arrow:hover { background: #5938ae; }
+.lesson-arrow.next { grid-column: 2; justify-self: end; }
+.lesson-workspace .lesson-sidebar { overflow: hidden; background: #fcfaff; padding: 0; }
+.chapter-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: 1rem; background: #f2ebfd; }
+.chapter-list { padding: .85rem 1rem; }
+.chapter + .chapter { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.chapter p, .chapter small { display: block; margin-top: .25rem; }
+.chapter-lessons { display: grid; gap: .25rem; margin: .6rem 0 0; padding: 0; list-style: none; }
+.chapter-lessons .chapter-lesson { display: flex; align-items: center; gap: .55rem; padding: .55rem .6rem; border-radius: .6rem; font-weight: 650; overflow-wrap: anywhere; }
+.chapter-lessons .chapter-lesson[aria-current='page'] { background: #eee5ff; color: #4c2ca9; }
+.chapter-lessons .is-locked { color: var(--muted); }
+
+@media (max-width: 1100px) {
+  .classroom-workspace { grid-template-columns: 188px minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .curriculum-reader.lesson-workspace, .workspace-account-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 680px) {
+  .classroom-workspace { display: block; }
+  .workspace-sidebar { position: static; height: auto; padding: .85rem 1rem; }
+  .workspace-sidebar .classroom-brand { margin: 0 0 .65rem; }
+  .workspace-sidebar .classroom-brand strong { display: inline; }
+  .workspace-sidebar nav { display: flex; flex-wrap: wrap; }
+  .workspace-sidebar nav a { white-space: nowrap; padding: .45rem .65rem; }
+  .workspace-topbar { min-height: 3.3rem; }
+  .workspace-main .account-banner .page-heading { align-items: start; }
+}

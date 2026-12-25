@@ -1,0 +1,1 @@
+ALTER TYPE "OrganizationEventType" ADD VALUE 'REPORT_EXPORTED';

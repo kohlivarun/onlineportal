@@ -1,0 +1,85 @@
+name: classroom-identity-staging
+
+x-image: &image
+  image: ${STAGE_API_IMAGE:-classroom-identity-staging:phase1}
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: classroom_stage
+      POSTGRES_PASSWORD: ${STAGE_POSTGRES_PASSWORD:?set the private staging PostgreSQL credentials}
+      STAGE_MIGRATOR_PASSWORD: ${STAGE_MIGRATOR_PASSWORD:?set the private staging migrator password}
+      STAGE_APP_PASSWORD: ${STAGE_APP_PASSWORD:?set the private staging application password}
+    volumes:
+      - stage-data:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/init-classroom.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "--host", "127.0.0.1", "--username", "postgres", "--dbname", "classroom_stage"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  migrate:
+    <<: *image
+    command: ["sh", "-ec", "npm run db:migrate && node grant-runtime.mjs"]
+    environment:
+      MIGRATION_DATABASE_URL: postgresql://classroom_stage_migrator:${STAGE_MIGRATOR_PASSWORD:?set the private staging migrator password}@db:5432/classroom_stage
+    depends_on:
+      db:
+        condition: service_healthy
+
+  mail:
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: "50"
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      - "127.0.0.1:18141:8025"
+
+  app:
+    <<: *image
+    restart: unless-stopped
+    env_file:
+      - path: ../../oauth.env
+        required: false
+        format: raw
+      - path: ../../media.env
+        required: false
+        format: raw
+    environment:
+      DATABASE_URL: postgresql://classroom_stage_app:${STAGE_APP_PASSWORD:?set the private staging application password}@db:5432/classroom_stage
+      APP_ORIGIN: http://127.0.0.1:18140
+      PORT: "18140"
+      BIND_HOST: 0.0.0.0
+      CLASSROOM_SITE_DIR: /srv/classroom/site
+      CLASSROOM_PRIVATE_FILES_DIR: /srv/classroom/private-files
+      SMTP_URL: smtp://mail:1025
+      MAIL_FROM: classroom-staging@example.test
+      STAFF_MFA_KEY: ${STAGE_MFA_KEY:?set a private staging MFA key}
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      mail:
+        condition: service_started
+    volumes:
+      - type: bind
+        source: ../../private-files
+        target: /srv/classroom/private-files
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      - "127.0.0.1:18140:18140"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:18140/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  stage-data:

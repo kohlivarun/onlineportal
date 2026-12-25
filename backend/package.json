@@ -1,0 +1,51 @@
+{
+  "name": "@codingblocks/classroom-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.11.0 <25"
+  },
+  "scripts": {
+    "generate": "prisma generate --config prisma7.config.ts",
+    "db:validate": "prisma validate --config prisma7.config.ts",
+    "db:migrate": "prisma migrate deploy --config prisma7.config.ts",
+    "prebuild": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run generate && tsc",
+    "start": "node dist/server.js",
+    "seed:student": "node scripts/seed-local-student.mjs",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "test:postgres": "bash scripts/test-postgres.sh"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "argon2": "0.45.3",
+    "dotenv": "18.0.10",
+    "express": "5.3.0",
+    "express-rate-limit": "8.7.6",
+    "fflate": "0.8.3",
+    "helmet": "9.0.0",
+    "nodemailer": "10.6.8",
+    "openid-client": "6.9.1",
+    "otpauth": "9.6.0",
+    "pg": "8.23.1",
+    "saxes": "6.0.0",
+    "yauzl": "3.4.0",
+    "zod": "4.6.7"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    }
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "24.19.5",
+    "@types/nodemailer": "8.0.2",
+    "@types/yauzl": "2.10.3",
+    "playwright-core": "1.66.1",
+    "prisma": "7.10.1",
+    "typescript": "5.9.3"
+  }
+}

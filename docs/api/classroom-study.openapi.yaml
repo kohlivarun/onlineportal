@@ -1,0 +1,100 @@
+openapi: 3.1.0
+info:
+  title: Classroom study and playback
+  version: 0.1.0
+servers:
+  - url: http://127.0.0.1:18140/api/v1
+security:
+  - Session: []
+paths:
+  /learning/enrollments/{enrollmentId}/study:
+    parameters: [{ $ref: '#/components/parameters/Enrollment' }]
+    get:
+      summary: List available lessons with the learner's own notes, revision labels and last visit
+      responses:
+        '200': { description: Learner notebook }
+        '403': { description: Enrollment is inactive }
+  /learning/enrollments/{enrollmentId}/lessons/{lessonId}/study:
+    parameters: [{ $ref: '#/components/parameters/Enrollment' }, { $ref: '#/components/parameters/Lesson' }]
+    get:
+      summary: Read a private note, revision label and the learner's resume state
+      responses:
+        '200': { description: Study fields and estimated video coverage }
+    put:
+      summary: Save the note and revision label together
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note, revision]
+              additionalProperties: false
+              properties:
+                note: { type: [string, 'null'], maxLength: 4000 }
+                revision: { $ref: '#/components/schemas/Revision' }
+      responses:
+        '200': { description: Updated private study fields }
+  /learning/enrollments/{enrollmentId}/lessons/{lessonId}/note:
+    parameters: [{ $ref: '#/components/parameters/Enrollment' }, { $ref: '#/components/parameters/Lesson' }]
+    put:
+      summary: Update or delete the learner's note
+      description: Set note to a string of up to 4000 characters or null to delete.
+      responses:
+        '200': { description: Note and server update timestamp }
+  /learning/enrollments/{enrollmentId}/lessons/{lessonId}/revision:
+    parameters: [{ $ref: '#/components/parameters/Enrollment' }, { $ref: '#/components/parameters/Lesson' }]
+    put:
+      summary: Save a revision label independently of completion
+      description: Body contains revision from the supported statuses.
+      responses:
+        '200': { description: Revision label }
+  /learning/enrollments/{enrollmentId}/lessons/{lessonId}/visit:
+    parameters: [{ $ref: '#/components/parameters/Enrollment' }, { $ref: '#/components/parameters/Lesson' }]
+    post:
+      summary: Record a visit with the server timestamp for an available lesson
+      responses:
+        '204': { description: Visit recorded }
+  /learning/enrollments/{enrollmentId}/lessons/{lessonId}/playback:
+    parameters: [{ $ref: '#/components/parameters/Enrollment' }, { $ref: '#/components/parameters/Lesson' }]
+    post:
+      summary: Start authorized VdoCipher playback
+      responses:
+        '200': { description: OTP, playbackInfo, playbackId, and optional resumeSecond and durationSeconds }
+        '403': { description: Lesson unavailable or access revoked }
+        '404': { description: Lesson or enrollment outside the caller's scope }
+        '503': { description: Video setup or provider unavailable }
+  /learning/enrollments/{enrollmentId}/lessons/{lessonId}/playback/sample:
+    parameters: [{ $ref: '#/components/parameters/Enrollment' }, { $ref: '#/components/parameters/Lesson' }]
+    post:
+      summary: Record bounded advisory playback position and coverage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [playbackId, sequence, position, continuous]
+              additionalProperties: false
+              properties:
+                playbackId: { type: string, format: uuid }
+                sequence: { type: integer, minimum: 1, maximum: 1000000 }
+                position: { type: integer, minimum: 0, maximum: 28800 }
+                continuous: { type: boolean }
+      responses:
+        '204': { description: Sample accepted or duplicate ignored }
+        '403': { description: Lesson unavailable or access revoked }
+        '409': { description: Playback session changed }
+        '422': { description: Position outside the configured duration }
+components:
+  securitySchemes:
+    Session:
+      type: apiKey
+      in: cookie
+      name: __Host-classroom_session
+      description: Loopback HTTP uses classroom_session.
+  parameters:
+    Enrollment: { name: enrollmentId, in: path, required: true, schema: { type: string, format: uuid } }
+    Lesson: { name: lessonId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Revision: { type: string, enum: [NOT_STARTED, IN_PROGRESS, UNDERSTOOD, NEEDS_REVISION, REVISIT] }

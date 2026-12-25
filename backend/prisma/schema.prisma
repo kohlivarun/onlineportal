@@ -1,0 +1,712 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  STUDENT
+  ADMIN
+  SUPER_ADMIN
+  ORG_ADMIN
+}
+
+enum IdentityProvider {
+  GOOGLE
+  ONEAUTH
+}
+
+enum TokenPurpose {
+  RESET_PASSWORD
+}
+
+model User {
+  id             String          @id @default(uuid()) @db.Uuid
+  email          String?         @unique @db.VarChar(254)
+  displayName    String          @db.VarChar(100)
+  role           Role            @default(STUDENT)
+  verifiedAt     DateTime?       @db.Timestamptz(3)
+  suspendedAt    DateTime?       @db.Timestamptz(3)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+  credential     Credential?
+  staffMfa       StaffMfa?
+  staffOAuthChallenges StaffOAuthChallenge[]
+  identities     AuthIdentity[]
+  sessions       Session[]
+  tokens         AccountToken[]
+  loginActivity  LoginActivity[]
+  legacyRefs     LegacyUserRef[]
+  staffEvents    StaffProvisionEvent[]
+  enrollments    Enrollment[]
+  completionReviews LessonCompletion[]
+  enrollmentEvents EnrollmentEvent[]
+  organizations OrganizationMember[]
+  organizationEvents OrganizationEvent[]
+  createdBatchEvents BatchEvent[] @relation("BatchEventCreator")
+  publishedBatchEvents BatchEvent[] @relation("BatchEventPublisher")
+  canceledBatchEvents BatchEvent[] @relation("BatchEventCanceler")
+  lectureAttendance LectureRoster[] @relation("LectureLearner")
+  markedAttendance LectureRoster[] @relation("LectureMarker")
+  lectureEvents LectureEvent[]
+  curriculumEvents CourseVersionEvent[]
+  attendanceWorkbooks AttendanceWorkbook[]
+}
+
+model Credential {
+  userId       String   @id @db.Uuid
+  passwordHash String   @db.Text
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model StaffMfa {
+  userId         String   @id @db.Uuid
+  encryptedKey   String   @db.Text
+  lastCounter    BigInt?
+  user           User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model StaffOAuthChallenge {
+  digest    String   @id @db.Char(64)
+  userId    String   @db.Uuid
+  expiresAt DateTime @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model StaffProvisionEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  role        Role
+  operator    String   @db.VarChar(120)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+}
+
+model AuthIdentity {
+  id       String           @id @default(uuid()) @db.Uuid
+  provider IdentityProvider
+  subject  String           @db.VarChar(255)
+  userId   String           @db.Uuid
+  linkedAt DateTime         @default(now()) @db.Timestamptz(3)
+  user     User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, subject])
+  @@unique([userId, provider])
+}
+
+model Session {
+  id          String   @id @default(uuid()) @db.Uuid
+  tokenDigest String   @unique @db.Char(64)
+  userId      String   @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime @db.Timestamptz(3)
+  mfaAt       DateTime? @db.Timestamptz(3)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+model LoginActivity {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  method    String   @db.VarChar(16)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model AccountToken {
+  digest    String       @id @db.Char(64)
+  purpose   TokenPurpose
+  userId    String       @db.Uuid
+  expiresAt DateTime     @db.Timestamptz(3)
+  usedAt    DateTime?    @db.Timestamptz(3)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, usedAt])
+  @@index([expiresAt])
+}
+
+model EmailSignup {
+  digest    String   @id @db.Char(64)
+  email     String   @db.VarChar(254)
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([email])
+  @@index([expiresAt])
+}
+
+model OAuthAttempt {
+  digest        String           @id @db.Char(64)
+  browserDigest String           @db.Char(64)
+  provider      IdentityProvider
+  verifier      String?          @db.VarChar(128)
+  nonce         String?          @db.VarChar(128)
+  linkSessionId String?          @db.Uuid
+  expiresAt     DateTime         @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
+model LegacyUserRef {
+  source String @db.VarChar(120)
+  key    String @db.VarChar(120)
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([source, key])
+  @@index([userId])
+}
+
+enum LessonType {
+  VIDEO
+  PDF
+  NOTES
+  CODING_QUESTION
+  MCQ
+  WEB_ASSIGNMENT
+  DATA_SCIENCE_ASSIGNMENT
+}
+
+enum ResourceType {
+  PDF
+  ZIP
+  VDOCIPHER
+  YOUTUBE
+  LINK
+}
+
+model Course {
+  id        String          @id @default(uuid()) @db.Uuid
+  slug      String          @unique @db.VarChar(100)
+  createdAt DateTime        @default(now()) @db.Timestamptz(3)
+  versions  CourseVersion[]
+}
+
+model CourseVersion {
+  id          String         @id @default(uuid()) @db.Uuid
+  courseId    String         @db.Uuid
+  number      Int
+  revision    Int            @default(0)
+  title       String         @db.VarChar(180)
+  description String         @db.Text
+  publishedAt DateTime?      @db.Timestamptz(3)
+  archivedAt DateTime?       @db.Timestamptz(3)
+  history     CourseVersionEvent[]
+  course      Course         @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  modules     CourseModule[]
+  resources   CourseResource[]
+  batches     Batch[]
+
+  @@unique([courseId, number])
+}
+
+enum CourseVersionAction {
+  ARCHIVED
+  RESTORED
+}
+
+model CourseVersionEvent {
+  id        String              @id @default(uuid()) @db.Uuid
+  versionId String              @db.Uuid
+  actorId   String              @db.Uuid
+  action    CourseVersionAction
+  at        DateTime            @default(now()) @db.Timestamptz(3)
+  version   CourseVersion       @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  actor     User                @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([versionId, at])
+}
+
+model CourseModule {
+  id        String        @id @default(uuid()) @db.Uuid
+  versionId String        @db.Uuid
+  position  Int
+  title     String        @db.VarChar(180)
+  version   CourseVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  lessons   Lesson[]
+  schedules BatchModule[]
+
+  @@unique([id, versionId])
+  @@unique([versionId, position])
+}
+
+model Lesson {
+  id          String       @id @default(uuid()) @db.Uuid
+  moduleId    String       @db.Uuid
+  position    Int
+  type        LessonType
+  title       String       @db.VarChar(180)
+  description String       @db.Text
+  required    Boolean
+  assetRef    String?      @db.VarChar(400)
+  durationSeconds Int?
+  module      CourseModule @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  schedules   BatchLesson[]
+
+  @@unique([id, moduleId])
+  @@unique([moduleId, position])
+}
+
+model CourseResource {
+  id        String        @id @default(uuid()) @db.Uuid
+  versionId String        @db.Uuid
+  position  Int
+  type      ResourceType
+  title     String        @db.VarChar(180)
+  reference String        @db.VarChar(2048)
+  version   CourseVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@unique([versionId, position])
+}
+
+model Batch {
+  id        String        @id @default(uuid()) @db.Uuid
+  versionId String        @db.Uuid
+  name      String        @db.VarChar(180)
+  timezone  String        @db.VarChar(80)
+  startsAt  DateTime      @db.Timestamptz(3)
+  endsAt    DateTime      @db.Timestamptz(3)
+  version   CourseVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  modules   BatchModule[]
+  learners  Enrollment[]
+  organizationGrants OrganizationBatch[]
+  events BatchEvent[]
+  lectures LectureBatch[]
+
+  @@unique([id, versionId])
+  @@index([versionId, startsAt])
+}
+
+model BatchModule {
+  id         String       @id @default(uuid()) @db.Uuid
+  batchId    String       @db.Uuid
+  versionId  String       @db.Uuid
+  moduleId   String       @db.Uuid
+  releasesAt DateTime    @db.Timestamptz(3)
+  deadlineAt DateTime    @db.Timestamptz(3)
+  batch      Batch        @relation(fields: [batchId, versionId], references: [id, versionId], onDelete: Restrict)
+  module     CourseModule @relation(fields: [moduleId, versionId], references: [id, versionId], onDelete: Restrict)
+  lessons    BatchLesson[]
+
+  @@unique([id, moduleId, batchId])
+  @@unique([batchId, moduleId])
+}
+
+model BatchLesson {
+  id             String       @id @default(uuid()) @db.Uuid
+  batchModuleId  String       @db.Uuid
+  moduleId       String       @db.Uuid
+  batchId        String       @db.Uuid
+  lessonId       String       @db.Uuid
+  releasesAt     DateTime     @db.Timestamptz(3)
+  batchModule    BatchModule  @relation(fields: [batchModuleId, moduleId, batchId], references: [id, moduleId, batchId], onDelete: Restrict)
+  lesson         Lesson       @relation(fields: [lessonId, moduleId], references: [id, moduleId], onDelete: Restrict)
+  completions    LessonCompletion[]
+  organizationReleases OrganizationLessonRelease[]
+  studyStates LessonStudy[]
+
+  @@unique([id, batchId])
+  @@unique([batchModuleId, lessonId])
+  @@index([lessonId, moduleId])
+}
+
+model Enrollment {
+  id            String           @id @default(uuid()) @db.Uuid
+  userId        String           @db.Uuid
+  batchId       String           @db.Uuid
+  organizationId String?         @db.Uuid
+  grantedAt     DateTime         @default(now()) @db.Timestamptz(3)
+  revokedAt     DateTime?        @db.Timestamptz(3)
+  accessEndsAt  DateTime?        @db.Timestamptz(3)
+  user          User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  batch         Batch            @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  completions   LessonCompletion[]
+  events        EnrollmentEvent[]
+  studyStates LessonStudy[]
+  announcementsRead AnnouncementRead[]
+  targetedAnnouncements BatchEvent[] @relation("AnnouncementEnrollment")
+  attendanceLinks LectureRosterLink[]
+  organizationGrant OrganizationBatch? @relation(fields: [organizationId, batchId], references: [organizationId, batchId], onDelete: Restrict)
+  organizationMember OrganizationMember? @relation(fields: [organizationId, userId], references: [organizationId, userId], onDelete: Restrict)
+
+  @@unique([userId, batchId])
+  @@unique([id, batchId, userId])
+  @@unique([id, batchId])
+  @@index([batchId, revokedAt])
+  @@index([organizationId, batchId, revokedAt])
+}
+
+model LessonCompletion {
+  enrollmentId  String      @db.Uuid
+  batchLessonId String      @db.Uuid
+  batchId       String      @db.Uuid
+  reviewerId    String      @db.Uuid
+  completedAt   DateTime    @db.Timestamptz(3)
+  enrollment    Enrollment  @relation(fields: [enrollmentId, batchId], references: [id, batchId], onDelete: Restrict)
+  lesson        BatchLesson @relation(fields: [batchLessonId, batchId], references: [id, batchId], onDelete: Restrict)
+  reviewer      User        @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  @@id([enrollmentId, batchLessonId])
+}
+
+model EnrollmentEvent {
+  id           String     @id @default(uuid()) @db.Uuid
+  enrollmentId String     @db.Uuid
+  actorId      String     @db.Uuid
+  action       String     @db.VarChar(16)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Restrict)
+  actor        User       @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([enrollmentId, createdAt])
+}
+
+enum OrganizationEventType {
+  ORGANIZATION_CREATED
+  MEMBER_GRANTED
+  MEMBER_REVOKED
+  QUOTA_SET
+  RELEASE_SET
+  REPORT_EXPORTED
+}
+
+model Organization {
+  id          String               @id @default(uuid()) @db.Uuid
+  slug        String               @unique @db.VarChar(100)
+  name        String               @db.VarChar(180)
+  contactEmail String?             @db.VarChar(254)
+  disabledAt  DateTime?            @db.Timestamptz(3)
+  createdAt   DateTime             @default(now()) @db.Timestamptz(3)
+  members     OrganizationMember[]
+  batches     OrganizationBatch[]
+  events      OrganizationEvent[]
+  attendanceWorkbooks AttendanceWorkbook[]
+}
+
+model OrganizationMember {
+  organizationId String       @db.Uuid
+  userId         String       @db.Uuid
+  revokedAt      DateTime?    @db.Timestamptz(3)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  enrollments    Enrollment[]
+
+  @@id([organizationId, userId])
+  @@index([userId, revokedAt])
+}
+
+model OrganizationBatch {
+  organizationId String                      @db.Uuid
+  batchId        String                      @db.Uuid
+  quota          Int
+  organization   Organization                @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  batch          Batch                       @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  enrollments    Enrollment[]
+  targetedAnnouncements      BatchEvent[] @relation("AnnouncementOrganization")
+  releases       OrganizationLessonRelease[]
+
+  @@id([organizationId, batchId])
+  @@index([batchId])
+}
+
+model OrganizationLessonRelease {
+  organizationId String             @db.Uuid
+  batchId        String             @db.Uuid
+  batchLessonId  String             @db.Uuid
+  releasesAt     DateTime           @db.Timestamptz(3)
+  grant          OrganizationBatch  @relation(fields: [organizationId, batchId], references: [organizationId, batchId], onDelete: Restrict)
+  lesson         BatchLesson        @relation(fields: [batchLessonId, batchId], references: [id, batchId], onDelete: Restrict)
+
+  @@id([organizationId, batchLessonId])
+  @@index([organizationId, batchId])
+}
+
+model OrganizationEvent {
+  id             String                @id @default(uuid()) @db.Uuid
+  organizationId String                @db.Uuid
+  actorId        String                @db.Uuid
+  targetId       String?               @db.Uuid
+  action         OrganizationEventType
+  details        Json?
+  createdAt      DateTime              @default(now()) @db.Timestamptz(3)
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  actor          User                 @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, createdAt])
+}
+
+enum RevisionStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  UNDERSTOOD
+  NEEDS_REVISION
+  REVISIT
+}
+
+model LessonStudy {
+  enrollmentId String        @db.Uuid
+  batchLessonId String        @db.Uuid
+  batchId       String        @db.Uuid
+  revision      RevisionStatus @default(NOT_STARTED)
+  note          String?       @db.Text
+  noteUpdatedAt DateTime?     @db.Timestamptz(3)
+  firstOpenedAt DateTime?     @db.Timestamptz(3)
+  lastOpenedAt  DateTime?     @db.Timestamptz(3)
+  videoSecond   Int?
+  playbackId    String?       @db.Uuid
+  playbackSequence Int        @default(0)
+  segmentStartSecond Int?
+  lastSampleAt  DateTime?     @db.Timestamptz(3)
+  enrollment    Enrollment   @relation(fields: [enrollmentId, batchId], references: [id, batchId], onDelete: Restrict)
+  lesson        BatchLesson  @relation(fields: [batchLessonId, batchId], references: [id, batchId], onDelete: Restrict)
+  watched       VideoWatchBucket[]
+
+  @@id([enrollmentId, batchLessonId])
+  @@index([enrollmentId, lastOpenedAt])
+}
+
+model VideoWatchBucket {
+  enrollmentId String      @db.Uuid
+  batchLessonId String      @db.Uuid
+  bucket        Int
+  state         LessonStudy @relation(fields: [enrollmentId, batchLessonId], references: [enrollmentId, batchLessonId], onDelete: Cascade)
+
+  @@id([enrollmentId, batchLessonId, bucket])
+}
+
+enum BatchEventKind {
+  WEBINAR
+  TEST
+  GENERAL
+  ANNOUNCEMENT
+}
+
+model BatchEvent {
+  id            String        @id @default(uuid()) @db.Uuid
+  batchId       String        @db.Uuid
+  kind          BatchEventKind
+  title         String        @db.VarChar(180)
+  description   String        @db.Text
+  startsAt      DateTime      @db.Timestamptz(3)
+  endsAt        DateTime      @db.Timestamptz(3)
+  meetingUrl    String?       @db.VarChar(2048)
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  createdById   String        @db.Uuid
+  publishedAt   DateTime?     @db.Timestamptz(3)
+  publishedById String?       @db.Uuid
+  canceledAt    DateTime?     @db.Timestamptz(3)
+  canceledById  String?       @db.Uuid
+  batch         Batch         @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  createdBy     User          @relation("BatchEventCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  publishedBy   User?         @relation("BatchEventPublisher", fields: [publishedById], references: [id], onDelete: Restrict)
+  canceledBy    User?         @relation("BatchEventCanceler", fields: [canceledById], references: [id], onDelete: Restrict)
+  targetEnrollmentId String? @db.Uuid
+  targetOrganizationId String? @db.Uuid
+  targetEnrollment Enrollment? @relation("AnnouncementEnrollment", fields: [targetEnrollmentId, batchId], references: [id, batchId], onDelete: Restrict)
+  targetOrganization OrganizationBatch? @relation("AnnouncementOrganization", fields: [targetOrganizationId, batchId], references: [organizationId, batchId], onDelete: Restrict)
+  readers       AnnouncementRead[]
+
+  @@unique([id, batchId])
+  @@index([batchId, startsAt])
+}
+
+model AnnouncementRead {
+  enrollmentId String       @db.Uuid
+  batchEventId String       @db.Uuid
+  batchId      String       @db.Uuid
+  readAt       DateTime     @default(now()) @db.Timestamptz(3)
+  enrollment   Enrollment   @relation(fields: [enrollmentId, batchId], references: [id, batchId], onDelete: Restrict)
+  event        BatchEvent   @relation(fields: [batchEventId, batchId], references: [id, batchId], onDelete: Restrict)
+
+  @@id([enrollmentId, batchEventId])
+}
+
+enum LectureType {
+  CLASSROOM
+  ONLINE
+}
+
+enum LectureStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum AttendanceStatus {
+  NOT_MARKED
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+enum LectureAction {
+  CREATED
+  ROSTER_FROZEN
+  COMPLETED
+  CANCELLED
+  ATTENDANCE_MARKED
+  ATTENDANCE_IMPORTED
+}
+
+enum LectureCategory {
+  LECTURE
+  DOUBT_SESSION
+  EXPERT_SESSION
+  WORKSHOP
+  OTHER
+}
+
+model Lecture {
+  id             String           @id @default(uuid()) @db.Uuid
+  title          String           @db.VarChar(180)
+  description    String           @db.Text
+  type           LectureType
+  instructor     String?          @db.VarChar(120)
+  subject        String?          @db.VarChar(120)
+  topic          String?          @db.VarChar(180)
+  category       LectureCategory  @default(LECTURE)
+  venue          String?          @db.VarChar(240)
+  meetingUrl     String?          @db.VarChar(2048)
+  timezone       String           @db.VarChar(80)
+  startsAt       DateTime         @db.Timestamptz(3)
+  endsAt         DateTime         @db.Timestamptz(3)
+  rosterFrozenAt DateTime?        @db.Timestamptz(3)
+  status         LectureStatus    @default(SCHEDULED)
+  batches        LectureBatch[]
+  roster         LectureRoster[]
+  events         LectureEvent[]
+
+  @@index([startsAt, id])
+}
+
+model LectureBatch {
+  lectureId  String            @db.Uuid
+  batchId    String            @db.Uuid
+  lecture    Lecture           @relation(fields: [lectureId], references: [id], onDelete: Restrict)
+  batch      Batch             @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  roster     LectureRosterLink[]
+  workbooks  AttendanceWorkbook[]
+
+  @@id([lectureId, batchId])
+  @@index([batchId, lectureId])
+}
+
+model LectureRoster {
+  lectureId    String              @db.Uuid
+  userId       String              @db.Uuid
+  status       AttendanceStatus    @default(NOT_MARKED)
+  revision     Int                 @default(0)
+  remarks      String?             @db.VarChar(1000)
+  markedAt     DateTime?           @db.Timestamptz(3)
+  markedById   String?             @db.Uuid
+  lecture      Lecture             @relation(fields: [lectureId], references: [id], onDelete: Restrict)
+  user         User                @relation("LectureLearner", fields: [userId], references: [id], onDelete: Restrict)
+  markedBy     User?               @relation("LectureMarker", fields: [markedById], references: [id], onDelete: Restrict)
+  enrollments  LectureRosterLink[]
+
+  @@id([lectureId, userId])
+  @@index([userId, lectureId])
+}
+
+model LectureRosterLink {
+  lectureId    String            @db.Uuid
+  userId       String            @db.Uuid
+  enrollmentId String            @db.Uuid
+  batchId      String            @db.Uuid
+  roster       LectureRoster     @relation(fields: [lectureId, userId], references: [lectureId, userId], onDelete: Restrict)
+  lectureBatch LectureBatch      @relation(fields: [lectureId, batchId], references: [lectureId, batchId], onDelete: Restrict)
+  enrollment   Enrollment        @relation(fields: [enrollmentId, batchId, userId], references: [id, batchId, userId], onDelete: Restrict)
+
+  @@id([lectureId, enrollmentId])
+  @@index([lectureId, userId])
+  @@index([lectureId, batchId])
+}
+
+model LectureEvent {
+  id        String           @id @default(uuid()) @db.Uuid
+  lectureId String           @db.Uuid
+  actorId   String           @db.Uuid
+  action    LectureAction
+  at        DateTime         @default(now()) @db.Timestamptz(3)
+  details   Json?
+  lecture   Lecture          @relation(fields: [lectureId], references: [id], onDelete: Restrict)
+  actor     User             @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([lectureId, at])
+}
+
+model AttendanceWorkbook {
+  id             String             @id @default(uuid()) @db.Uuid
+  lectureId      String             @db.Uuid
+  batchId        String             @db.Uuid
+  organizationId String?            @db.Uuid
+  actorId        String             @db.Uuid
+  snapshot       Json
+  createdAt      DateTime           @default(now()) @db.Timestamptz(3)
+  expiresAt      DateTime           @db.Timestamptz(3)
+  lectureBatch   LectureBatch       @relation(fields: [lectureId, batchId], references: [lectureId, batchId], onDelete: Restrict)
+  actor          User               @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  organization   Organization?      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  imports        AttendanceImport[]
+
+  @@index([lectureId, batchId, organizationId])
+  @@index([actorId, expiresAt])
+}
+
+model AttendanceImport {
+  id            String             @id @default(uuid()) @db.Uuid
+  workbookId    String             @db.Uuid
+  checksum      String             @db.Char(64)
+  rowCount      Int
+  changes      Json
+  errors       Json
+  createdAt    DateTime           @default(now()) @db.Timestamptz(3)
+  expiresAt    DateTime           @db.Timestamptz(3)
+  confirmedAt  DateTime?          @db.Timestamptz(3)
+  workbook     AttendanceWorkbook @relation(fields: [workbookId], references: [id], onDelete: Cascade)
+
+  @@unique([workbookId, checksum])
+  @@index([workbookId, confirmedAt])
+  @@index([expiresAt, confirmedAt])
+}
+
+enum LegacyLearningEntity {
+  COURSE
+  COURSE_VERSION
+  BATCH
+  MODULE
+  LESSON
+  ENROLLMENT
+}
+
+model LegacyLearningRef {
+  source     String               @db.VarChar(120)
+  sourceKey  String               @db.VarChar(120)
+  entity     LegacyLearningEntity
+  targetId   String               @db.Uuid
+  details    Json
+  importedAt DateTime             @default(now()) @db.Timestamptz(3)
+
+  @@id([source, sourceKey, entity])
+  @@unique([entity, targetId])
+}
+
+model LegacyImportRun {
+  source      String   @id @db.VarChar(120)
+  cutoff      DateTime @db.Timestamptz(3)
+  fingerprint String   @db.Char(64)
+  rowCounts   Json
+  importedAt  DateTime @default(now()) @db.Timestamptz(3)
+}

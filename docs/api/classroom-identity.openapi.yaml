@@ -1,0 +1,248 @@
+openapi: 3.1.0
+info:
+  title: Coding Blocks Classroom Identity
+  version: 0.1.0
+servers:
+  - url: http://127.0.0.1:18140/api/v1
+paths:
+  /auth/options:
+    get:
+      summary: Discover configured authentication methods
+      responses:
+        '200': { description: Feature flags for local, email, google and oneauth }
+  /auth/register:
+    post:
+      summary: Request a signup email
+      requestBody:
+        $ref: '#/components/requestBodies/Email'
+      responses:
+        '202': { description: Request accepted with the same status for existing accounts }
+        '503': { description: Email delivery is unavailable }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/verify:
+    post:
+      summary: Complete signup using the single-use email token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, displayName, password]
+              properties:
+                token: { $ref: '#/components/schemas/Token' }
+                displayName: { type: string, minLength: 1, maxLength: 100 }
+                password: { $ref: '#/components/schemas/NewPassword' }
+      responses:
+        '201': { $ref: '#/components/responses/Account' }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/login:
+    post:
+      summary: Sign in with a local credential
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { $ref: '#/components/schemas/Email' }
+                password: { type: string, minLength: 1, maxLength: 128 }
+                otp: { type: string, pattern: '^[0-9]{6}$', description: Required for staff }
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/reset:
+    post:
+      summary: Request a password reset email
+      requestBody:
+        $ref: '#/components/requestBodies/Email'
+      responses:
+        '202': { description: Request accepted whether or not the account is eligible }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/reset/confirm:
+    post:
+      summary: Reset the password and revoke sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, password]
+              properties:
+                token: { $ref: '#/components/schemas/Token' }
+                password: { $ref: '#/components/schemas/NewPassword' }
+      responses:
+        '204': { description: Sessions revoked }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/me:
+    get:
+      security: [{ SessionCookie: [] }]
+      summary: Read the current account and sign-in history summary
+      responses:
+        '200': { $ref: '#/components/responses/Account' }
+        default: { $ref: '#/components/responses/Error' }
+    patch:
+      security: [{ SessionCookie: [] }]
+      summary: Update the current account display name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [displayName]
+              properties:
+                displayName: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '204': { description: Account updated }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/password:
+    post:
+      security: [{ SessionCookie: [] }]
+      summary: Change a student password and revoke sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [currentPassword, password]
+              properties:
+                currentPassword: { type: string, minLength: 1, maxLength: 128 }
+                password: { $ref: '#/components/schemas/NewPassword' }
+      responses:
+        '204': { description: Sessions revoked }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/sessions:
+    get:
+      security: [{ SessionCookie: [] }]
+      summary: List the current user's latest active sessions
+      responses:
+        '200':
+          description: At most 50 sessions
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items:
+                  type: object
+                  properties:
+                    id: { type: string, format: uuid }
+                    createdAt: { type: string, format: date-time }
+                    expiresAt: { type: string, format: date-time }
+                    current: { type: boolean }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/sessions/{id}:
+    delete:
+      security: [{ SessionCookie: [] }]
+      summary: Revoke a session belonging to the current user
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Session revoked }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/logout:
+    post:
+      summary: Clear the current browser session
+      responses:
+        '204': { description: Session cleared }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/oauth/{provider}:
+    parameters:
+      - $ref: '#/components/parameters/Provider'
+    post:
+      summary: Start a browser authorization transaction
+      parameters:
+        - name: link
+          in: query
+          description: Use google only with a recently authenticated student session to link a Google identity.
+          schema: { type: string, enum: [google] }
+      responses:
+        '303': { description: Redirect to the approved identity provider }
+        default: { $ref: '#/components/responses/Error' }
+  /auth/oauth/{provider}/callback:
+    parameters:
+      - $ref: '#/components/parameters/Provider'
+    get:
+      summary: Consume a browser-bound authorization transaction
+      parameters:
+        - { name: state, in: query, required: true, schema: { $ref: '#/components/schemas/Token' } }
+        - { name: code, in: query, schema: { type: string, maxLength: 1024 } }
+      responses:
+        '303': { description: Redirect to account on success or sign-in with a safe error }
+        default: { $ref: '#/components/responses/Error' }
+  /admin/session:
+    get:
+      security: [{ SessionCookie: [] }]
+      summary: Verify an administrator session with MFA
+      responses:
+        '200': { description: Role and MFA verification time }
+        default: { $ref: '#/components/responses/Error' }
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-classroom_session
+      description: Loopback HTTP uses classroom_session.
+  parameters:
+    Provider:
+      name: provider
+      in: path
+      required: true
+      schema: { type: string, enum: [google, oneauth] }
+  requestBodies:
+    Email:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [email]
+            properties:
+              email: { $ref: '#/components/schemas/Email' }
+  schemas:
+    Email: { type: string, format: email, maxLength: 254 }
+    NewPassword: { type: string, minLength: 12, maxLength: 128 }
+    Token: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+    Account:
+      type: object
+      required: [id, email, displayName, role]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: [string, 'null'], format: email }
+        displayName: { type: string }
+        role: { type: string, enum: [STUDENT, ADMIN, SUPER_ADMIN, ORG_ADMIN] }
+        lastLoginAt: { type: string, format: date-time }
+        previousLoginAt: { type: string, format: date-time }
+        canChangePassword: { type: boolean }
+        identities:
+          type: array
+          items: { type: string, enum: [GOOGLE, ONEAUTH] }
+  responses:
+    Account:
+      description: Public account fields
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Account' }
+    Error:
+      description: Validations, authorization, conflicts, rate limits, or service failures
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message, requestId]
+            properties:
+              code: { type: string }
+              message: { type: string }
+              requestId: { type: string }

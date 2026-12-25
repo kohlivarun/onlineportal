@@ -1,0 +1,161 @@
+openapi: 3.1.0
+info:
+  title: Classroom institution management
+  version: 0.1.0
+servers:
+  - url: http://127.0.0.1:18140/api/v1
+security:
+  - Session: []
+paths:
+  /admin/organizations:
+    get:
+      summary: List institutions for a superadmin
+      responses:
+        '200': { description: Institution list }
+    post:
+      summary: Create an institution as a superadmin
+      description: Body contains slug, name and optional contactEmail.
+      responses:
+        '201': { description: New institution }
+  /admin/organizations/{organizationId}:
+    parameters: [{ $ref: '#/components/parameters/Organization' }]
+    get:
+      summary: Show superadmin membership and quota settings
+      responses:
+        '200': { description: Institution, memberships and authorized batches }
+  /admin/organizations/{organizationId}/members:
+    parameters: [{ $ref: '#/components/parameters/Organization' }]
+    post:
+      summary: Authorize a verified existing student or institution administrator
+      description: Body contains the existing account email.
+      responses:
+        '200': { description: Membership }
+        '422': { description: Account is ineligible }
+  /admin/organizations/{organizationId}/members/{userId}:
+    parameters:
+      - { $ref: '#/components/parameters/Organization' }
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      summary: Revoke institution membership and its associated course access
+      responses:
+        '204': { description: Membership and institutional enrollments revoked }
+  /admin/organizations/{organizationId}/batches/{batchId}/quota:
+    parameters: [{ $ref: '#/components/parameters/Organization' }, { $ref: '#/components/parameters/Batch' }]
+    put:
+      summary: Authorize a batch and set an institutional quota
+      description: Body contains an integer quota. The caller must be a superadmin.
+      responses:
+        '200': { description: Organization-batch grant }
+        '409': { description: Quota below recorded enrollment count }
+  /organizations:
+    get:
+      summary: List institutions an institution administrator may manage
+      responses:
+        '200': { description: Scoped institution list }
+  /organizations/{organizationId}:
+    parameters: [{ $ref: '#/components/parameters/Organization' }]
+    get:
+      summary: Show authorized batches, seats and institutional engagement
+      responses:
+        '200': { description: Recent-first batch overview with scoped login and review counts and seat usage }
+        '404': { description: Unmanaged institution }
+  /organizations/{organizationId}/batches/{batchId}:
+    parameters: [{ $ref: '#/components/parameters/Organization' }, { $ref: '#/components/parameters/Batch' }]
+    get:
+      summary: Show this institution's roster and effective lesson releases
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 120 } }
+        - { name: eligibleQ, in: query, schema: { type: string, maxLength: 120 } }
+        - { name: status, in: query, schema: { type: string, enum: [all, enrolled, revoked] } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: eligiblePage, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200': { description: Scoped seat counts, roster and eligibility }
+        '404': { description: Unmanaged institution or batch }
+  /organizations/{organizationId}/batches/{batchId}/activity:
+    parameters: [{ $ref: '#/components/parameters/Organization' }, { $ref: '#/components/parameters/Batch' }]
+    get:
+      summary: Count distinct learners signing in and completing reviewed lessons by day
+      responses:
+        '200': { description: Fourteen days of scoped activity in the batch timezone }
+        '404': { description: Unmanaged institution or batch }
+  /organizations/{organizationId}/batches/{batchId}/roster-export:
+    parameters: [{ $ref: '#/components/parameters/Organization' }, { $ref: '#/components/parameters/Batch' }]
+    post:
+      summary: Download and audit the institution's eligible batch roster
+      description: Requires the Classroom Origin header. Exports up to 5,000 currently eligible learners, excluding email and private lesson data.
+      responses:
+        '200':
+          description: Institution batch roster attachment
+          content:
+            text/csv:
+              schema: { type: string }
+        '404': { description: Unmanaged institution or batch }
+        '422': { description: Report exceeds the current row limit }
+  /organizations/{organizationId}/batches/{batchId}/enrollments:
+    parameters: [{ $ref: '#/components/parameters/Organization' }, { $ref: '#/components/parameters/Batch' }]
+    post:
+      summary: Grant access to an eligible learner
+      description: Body contains learnerId from the institution's eligible member list.
+      responses:
+        '200': { description: New or existing enrollment }
+        '409': { description: Seat limit reached or existing access is revoked }
+        '422': { description: Learner is ineligible }
+  /organizations/{organizationId}/batches/{batchId}/enrollments/{enrollmentId}/revoke:
+    parameters:
+      - { $ref: '#/components/parameters/Organization' }
+      - { $ref: '#/components/parameters/Batch' }
+      - { $ref: '#/components/parameters/Enrollment' }
+    post:
+      summary: Revoke a scoped enrollment
+      responses:
+        '200': { description: Revoked enrollment }
+        '404': { description: Enrollment outside the institution or batch }
+  /organizations/{organizationId}/batches/{batchId}/enrollments/{enrollmentId}/progress:
+    parameters:
+      - { $ref: '#/components/parameters/Organization' }
+      - { $ref: '#/components/parameters/Batch' }
+      - { $ref: '#/components/parameters/Enrollment' }
+    get:
+      summary: Read progress for a learner in the institution's batch
+      responses:
+        '200': { description: Module status, scoped login summary, lessons including untouched items and permitted visit and coverage fields }
+        '404': { description: Enrollment outside the institution or batch }
+  /organizations/{organizationId}/batches/{batchId}/lessons/{lessonId}/release:
+    parameters:
+      - { $ref: '#/components/parameters/Organization' }
+      - { $ref: '#/components/parameters/Batch' }
+      - { name: lessonId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Delay a future lesson for this institution
+      description: Body contains releasesAt as an ISO 8601 timestamp with offset.
+      responses:
+        '200': { description: Effective institutional release }
+        '404': { description: Lesson or grant outside authorized scope }
+        '422': { description: Release precedes the published release, misses the deadline or was already open }
+  /organizations/{organizationId}/batches/{batchId}/enrollments/{enrollmentId}/progress-export:
+    parameters:
+      - { $ref: '#/components/parameters/Organization' }
+      - { $ref: '#/components/parameters/Batch' }
+      - { $ref: '#/components/parameters/Enrollment' }
+    post:
+      summary: Download an audited, institution-scoped learner progress report
+      responses:
+        '200':
+          description: Lesson-level CSV attachment with scoped timestamps
+          content:
+            text/csv:
+              schema: { type: string }
+        '404': { description: Enrollment outside the institution or batch }
+components:
+  securitySchemes:
+    Session:
+      type: apiKey
+      in: cookie
+      name: __Host-classroom_session
+      description: Loopback HTTP uses classroom_session. Privileged requests require staff MFA.
+  parameters:
+    Organization: { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+    Batch: { name: batchId, in: path, required: true, schema: { type: string, format: uuid } }
+    Enrollment: { name: enrollmentId, in: path, required: true, schema: { type: string, format: uuid } }
