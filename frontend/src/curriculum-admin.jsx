@@ -31,13 +31,13 @@ function LessonEditor({ lesson, index, update }) {
   return <>
     <label>Lesson {index + 1} title<input required maxLength="180" value={lesson.title} onChange={event => update({ title: event.target.value })} /></label>
     <label>Type<select value={lesson.type} onChange={event => update({
-      type: event.target.value, ...(pendingAssessment(event.target.value) && { required: false }),
+      type: event.target.value, durationSeconds: null, ...(pendingAssessment(event.target.value) && { required: false }),
     })}>{lessonTypes.map(type => <option key={type} value={type}>{name(type)}</option>)}</select></label>
     <label>Lesson text<textarea maxLength="4000" value={lesson.description} onChange={event => update({ description: event.target.value })} /></label>
     {['VIDEO', 'PDF'].includes(lesson.type) && <label>{lesson.type === 'VIDEO' ? 'VdoCipher ID or YouTube video' : 'Private PDF object key'}
       <input maxLength="400" value={lesson.assetRef || ''} onChange={event => update({ assetRef: event.target.value })} />
     </label>}
-    {lesson.type === 'VIDEO' && <label>Video duration in seconds<input type="number" min="1" max="28800" step="1"
+    {['VIDEO', 'MCQ', 'CODING_QUESTION'].includes(lesson.type) && <label>{lesson.type === 'VIDEO' ? 'Video duration in seconds' : lesson.type === 'MCQ' ? 'Quiz duration in seconds' : 'Coding round duration in seconds (leave blank for an untimed assignment)'}<input type="number" min="1" max="28800" step="1"
       value={lesson.durationSeconds ?? ''} onChange={event => update({ durationSeconds: event.target.value ? Number(event.target.value) : null })} /></label>}
     <label><input type="checkbox" disabled={pendingAssessment(lesson.type)} checked={lesson.required}
       onChange={event => update({ required: event.target.checked })} /> Required for progression</label>
@@ -66,7 +66,7 @@ function Draft({ version, reload }) {
         ...draft,
         modules: draft.modules.map(({ title, lessons }) => ({
           title, lessons: lessons.map(({ key: _key, assetRef, durationSeconds, ...lesson }) => ({
-            ...lesson, assetRef: assetRef || undefined, durationSeconds: lesson.type === 'VIDEO' ? durationSeconds ?? undefined : undefined,
+            ...lesson, assetRef: assetRef || undefined, durationSeconds: ['VIDEO', 'MCQ', 'CODING_QUESTION'].includes(lesson.type) ? durationSeconds ?? undefined : undefined,
           })),
         })),
         resources: draft.resources.map(({ key: _key, ...resource }) => resource),

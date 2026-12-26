@@ -1,0 +1,27 @@
+.assessment-page { display:grid; gap:1rem; }
+.assessment-page h1 { font-size:clamp(1.65rem,3.3vw,2.5rem); letter-spacing:-.04em; }
+.assessment-page p { margin:.28rem 0; color:var(--muted); }
+.assessment-toolbar { display:flex; justify-content:space-between; gap:.8rem; align-items:end; flex-wrap:wrap; }
+.assessment-toolbar > div { display:flex; flex-wrap:wrap; gap:.4rem; }
+.assessment-toolbar label { margin:0; width:min(100%,21rem); }
+.assessment-toolbar button { border:1px solid var(--line); background:#fff; border-radius:2rem; padding:.4rem .75rem; }
+.assessment-toolbar button[aria-pressed=true] { background:#feeaea; color:#a82124; border-color:#efc4c5; }
+.assessment-list h2 { font-size:1.18rem; }
+.assessment-list h2 small,.assessment-status { border-radius:2rem; padding:.22rem .55rem; background:#edf0f6; color:var(--muted); font-size:.75rem; }
+.assessment-list h3 { font-size:1rem; }
+.assessment-name small { color:var(--muted); }
+.assessment-icon { display:grid; place-items:center; width:2.45rem; height:2.45rem; border-radius:.65rem; background:#feeaea; color:#a82124; }
+.assessment-status[data-status=Completed] { background:#e5f5e9; color:#227342; }
+.assessment-status[data-status=Available] { background:#feeaea; color:#a82124; }
+.assessment-table a,.assessment-locked { display:inline-flex; gap:.35rem; align-items:center; font-size:.8rem; font-weight:700; }
+.assessment-table-scroll { overflow-x:auto; margin-top:.6rem; }
+.assessment-table { width:100%; min-width:48rem; border-collapse:collapse; font-size:.85rem; }
+.assessment-table th,.assessment-table td { padding:.85rem .65rem; text-align:left; border-bottom:1px solid var(--line); }
+.assessment-table thead { background:#f5f6f9; }
+.assessment-table tbody th { width:34%; }
+.assessment-table tbody tr:last-child > * { border-bottom:0; }
+.assessment-table time { display:block; }
+.assessment-name { display:flex; align-items:center; gap:.65rem; }
+.assessment-name .assessment-icon { flex:none; }
+.assessment-name p,.assessment-name small { font-weight:400; }
+.assessment-table a,.assessment-locked { white-space:nowrap; }

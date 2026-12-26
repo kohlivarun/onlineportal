@@ -9,6 +9,9 @@ import { LectureConsole, LearnerAttendance } from './lectures';
 import LearnerCalendar, { LearnerNotifications } from './engagement';
 import AssignedClassroom from './assigned-classroom';
 import StudentDashboard from './student-dashboard';
+import BatchProgressPage from './batch-progress';
+import RevisionNotebook from './revision-notebook';
+import LearnerAssessments from './learner-assessments';
 import { OrganizationConsole, OrganizationSettings } from './organization-console';
 import Workspace, { ClassroomBrand } from './workspace';
 import { AdminDashboard, AdminLectureCalendar, AdminNotifications, AdminUsers } from './admin-workspace';
@@ -200,6 +203,9 @@ function SignedInWorkspace({ path }) {
     return <Workspace user={user} path={path}>
       {path === '/app/admin' && staff ? adminPage : path === '/app/organizations' ? <OrganizationConsole /> :
         path === '/app/dashboard' ? <StudentDashboard user={user} /> :
+        path === '/app/batch-progress' ? <BatchProgressPage /> :
+        path === '/app/revision' ? <RevisionNotebook /> :
+        path === '/app/tests' || path === '/app/assignments' ? <LearnerAssessments kind={path === '/app/tests' ? 'tests' : 'assignments'} /> :
         path === '/app/classroom' ? <AssignedClassroom learnerId={user.id} displayName={user.displayName} /> : path === '/app/calendar' ? <LearnerCalendar /> :
         path === '/app/attendance' ? <LearnerAttendance /> : path === '/app/notifications' ? <LearnerNotifications /> :
         <Account user={user} onProfileSaved={setDisplayName} />}

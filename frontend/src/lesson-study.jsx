@@ -10,7 +10,7 @@ const revisions = {
 const send = (path, body) => classroomApi(path, { method: 'POST', body });
 const put = (path, body) => classroomApi(path, { method: 'PUT', body });
 
-function Editor({ path, initial }) {
+export function StudyNoteEditor({ path, initial, onSaved }) {
   const [note, setNote] = useState(initial.note || '');
   const [revision, setRevision] = useState(initial.revision);
   const [message, setMessage] = useState('');
@@ -21,6 +21,7 @@ function Editor({ path, initial }) {
     action.run(async () => {
       await put(path + '/study', { note, revision });
       setMessage('Study notes and revision status saved.');
+      onSaved?.();
     });
   }}>
     <label>Private note<textarea maxLength="4000" rows="5" value={note}
@@ -34,6 +35,7 @@ function Editor({ path, initial }) {
         await put(path + '/note', { note: null });
         setNote('');
         setMessage('Note deleted.');
+        onSaved?.();
       })}>Delete note</button>
     </div>
     {action.error && <p role="alert" className="error-text">{action.error}</p>}
@@ -48,7 +50,7 @@ export function LessonStudy({ path }) {
   }, [path]);
   return <section className="subsection" aria-label="Study notes">
     <h2>Study notes</h2>
-    <State resource={data}>{initial => <Editor path={path} initial={initial} />}</State>
+    <State resource={data}>{initial => <StudyNoteEditor path={path} initial={initial} />}</State>
   </section>;
 }
 

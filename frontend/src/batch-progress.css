@@ -1,0 +1,27 @@
+.batch-progress-page { display:grid; gap:1.15rem; }
+.batch-progress-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:end; gap:1rem; }
+.batch-progress-heading h1 { font-size:clamp(1.75rem,3.4vw,2.55rem); letter-spacing:-.045em; }
+.batch-progress-heading label { width:min(100%,22rem); margin:0; }
+.batch-progress-page .panel { border-radius:.85rem; min-width:0; padding:1.2rem; }
+.batch-progress-page h2 { font-size:1.15rem; margin:0 0 .45rem; }
+.batch-progress-page p { margin:.25rem 0 .6rem; }
+.batch-progress-metrics,.batch-progress-summary { display:grid; gap:1rem; margin:0; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.batch-progress-summary { grid-template-columns:minmax(0,2fr) minmax(0,1fr); }
+.batch-progress-metrics dt,.batch-progress-metrics small { color:var(--muted); font-size:.83rem; }
+.batch-progress-metrics dd { margin:0; font-size:2rem; font-weight:800; }
+.batch-progress-metrics small { display:block; font-weight:500; }
+.batch-progress-track { display:grid; grid-template-columns:1fr auto; gap:.25rem; margin:.75rem 0; }
+.batch-progress-track label { margin:0; }
+.batch-progress-track progress { grid-column:1/-1; width:100%; }
+.student-workspace .batch-progress-track progress::-webkit-progress-value { background:#bd282d; }
+.student-workspace #batch-top-progress::-webkit-progress-value { background:#6152cf; }
+.batch-progress-resume.panel { background:#fff1ef; border-color:#f3cbc9; }
+.batch-progress-resume p { font-size:1.25rem; color:var(--ink); font-weight:750; }
+.batch-progress-resume a,.batch-progress-modules a { display:inline-flex; align-items:center; gap:.35rem; }
+.batch-progress-modules { padding:0; margin:.75rem 0 0; list-style:none; }
+.batch-progress-modules li { display:grid; grid-template-columns:minmax(0,2fr) auto minmax(5rem,.75fr) minmax(0,1fr); gap:.6rem; align-items:center; padding:.8rem 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.batch-module-status { justify-self:start; background:#edf0f6; border-radius:1rem; padding:.2rem .55rem; font-size:.76rem; }
+.batch-module-status[data-status="Completed"] { color:#237344; background:#e7f5eb; }
+.batch-module-status[data-status="In progress"] { color:#a82124; background:#feeaea; }
+@media(max-width:700px) { .batch-progress-summary { grid-template-columns:1fr; } .batch-progress-modules li { grid-template-columns:minmax(0,1fr) auto; } }
+@media(max-width:460px) { .batch-progress-metrics { grid-template-columns:1fr; gap:.55rem; } }

@@ -185,11 +185,11 @@ export async function withLearnerLesson<T>(
   }, { isolationLevel: writable ? 'ReadCommitted' : 'RepeatableRead' });
 }
 
-export async function dashboardStudy(userId: string) {
+export async function dashboardStudy(userId: string, enrollmentId?: string) {
   const now = new Date();
   return db.$transaction(async transaction => {
     const enrollment = {
-      userId, revokedAt: null, ...enrollmentEndingAfter(now),
+      userId, ...(enrollmentId && { id: enrollmentId }), revokedAt: null, ...enrollmentEndingAfter(now),
       batch: { startsAt: { lte: now } },
     };
     const select = { enrollmentId: true, batchLessonId: true, revision: true, videoSecond: true } as const;
@@ -223,7 +223,8 @@ export async function dashboardStudy(userId: string) {
     });
     let comparison = null;
     if (focus) {
-      const peers = { ...enrollment, userId: { not: userId }, batchId: focus.batchId };
+      const { id: _selectedId, ...activeWindow } = enrollment;
+      const peers = { ...activeWindow, userId: { not: userId }, batchId: focus.batchId };
       const [peerCount, lessonCount] = await Promise.all([
         transaction.enrollment.count({ where: peers }),
         transaction.batchLesson.count({ where: { batchId: focus.batchId } }),

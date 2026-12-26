@@ -46,8 +46,8 @@ const lesson = z.object({
     : !internalRef.test(item.assetRef) || item.assetRef.split('/').includes('..'))) {
     ctx.addIssue({ code: 'custom', path: ['assetRef'], message: 'Enter a provider ID or private object reference.' });
   }
-  if (item.durationSeconds !== undefined && item.type !== 'VIDEO') {
-    ctx.addIssue({ code: 'custom', path: ['durationSeconds'], message: 'Duration is only configured for video.' });
+  if (item.durationSeconds !== undefined && !['VIDEO', 'MCQ', 'CODING_QUESTION'].includes(item.type)) {
+    ctx.addIssue({ code: 'custom', path: ['durationSeconds'], message: 'Duration can be configured for videos, quizzes, and coding rounds.' });
   }
 });
 

@@ -129,10 +129,12 @@ export async function learnerEvent(userId: string, enrollmentId: string, eventId
         AND: [{ OR: [{ kind: { not: 'ANNOUNCEMENT' } }, { startsAt: { lte: now } }] },
           { OR: audience(enrollmentId, organizationId) }],
       },
-      select: { ...eventFields, meetingUrl: true },
+      select: { ...eventFields, meetingUrl: true, batch: { select: { name: true, version: { select: { title: true } } } } },
     });
     if (!event) throw missing();
-    return { ...event, meetingUrl: event.startsAt <= now && now < event.endsAt ? event.meetingUrl : null };
+    const { batch, ...details } = event;
+    return { ...details, courseTitle: batch.version.title, batchName: batch.name,
+      meetingUrl: event.startsAt <= now && now < event.endsAt ? event.meetingUrl : null };
   }, { isolationLevel: 'RepeatableRead' });
 }
 

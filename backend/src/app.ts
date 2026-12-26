@@ -102,7 +102,7 @@ export function createApp({
     app.get('/sign-in', (_req, res) => {
       res.set('Cache-Control', 'no-store').sendFile(resolve(site, 'index.html'));
     });
-    app.get(['/app/dashboard', '/app/account', '/app/classroom', '/app/calendar', '/app/attendance', '/app/notifications'], async (req, res) => {
+    app.get(['/app/tests', '/app/assignments', '/app/revision', '/app/batch-progress', '/app/dashboard', '/app/account', '/app/classroom', '/app/calendar', '/app/attendance', '/app/notifications'], async (req, res) => {
       res.set('Cache-Control', 'no-store');
       const session = await activeSession(readCookie(req, sessionCookie));
       if (!session) return res.redirect(303, '/sign-in');

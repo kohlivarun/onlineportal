@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 const portalRoutes = new Set([
-  '/sign-in', '/app/dashboard', '/app/account', '/app/classroom', '/app/calendar', '/app/attendance',
+  '/sign-in', '/app/tests', '/app/assignments', '/app/revision', '/app/batch-progress', '/app/dashboard', '/app/account', '/app/classroom', '/app/calendar', '/app/attendance',
   '/app/notifications', '/app/admin', '/app/organizations',
 ]);
 

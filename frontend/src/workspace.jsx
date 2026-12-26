@@ -1,12 +1,14 @@
-import { Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumnIncreasing, CircleHelp, ClipboardCheck, GraduationCap, LayoutDashboard, RotateCcw, Search, Settings, UserRound, Users } from 'lucide-react';
+import { Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumnIncreasing, CircleHelp, ClipboardCheck, ClipboardList, FileText, GraduationCap, LayoutDashboard, RotateCcw, Search, Settings, UserRound, Users } from 'lucide-react';
 
 const learnerLinks = [
   ['Overview', '/app/dashboard', LayoutDashboard],
   ['My courses', '/app/classroom', BookOpen],
   ['My schedule', '/app/calendar', CalendarDays],
   ['Attendance', '/app/attendance', ClipboardCheck],
-  ['Batch progress', '/app/dashboard#batch-progress', ChartNoAxesColumnIncreasing],
-  ['Revision notebook', '/app/dashboard#revision', RotateCcw],
+  ['Batch progress', '/app/batch-progress', ChartNoAxesColumnIncreasing],
+  ['My Tests', '/app/tests', ClipboardList],
+  ['My Assignments', '/app/assignments', FileText],
+  ['Revision notebook', '/app/revision', RotateCcw],
   ['Notifications', '/app/notifications', Bell],
   ['Help & support', 'mailto:support@codingblocks.com', CircleHelp],
 ];
@@ -44,7 +46,7 @@ function StudentWorkspace({ user, path, children }) {
       <div className="student-body">
         <header className="student-topbar">
           <div className="student-topbar-inner">
-            <strong>{dashboard ? 'Student dashboard' : 'Classroom'}</strong>
+            <strong>{dashboard ? 'Student dashboard' : path === '/app/batch-progress' ? 'Batch progress' : 'Classroom'}</strong>
             <div className="student-topbar-actions">
               {dashboard && <form className="student-course-search" action="/app/dashboard#dashboard-courses">
                 <Search size={16} aria-hidden="true" />

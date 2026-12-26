@@ -112,13 +112,7 @@ export function Announcements({ enrollmentId, title = 'Announcements' }) {
   </section>;
 }
 
-export function LearnerNotifications() {
-  const resource = useResource(signal => classroomApi('learning/notifications', { signal }), []);
-  return <>
-    <Header title="Notifications" />
-    <AnnouncementList resource={resource} />
-  </>;
-}
+export { default as LearnerNotifications } from './learner-notifications';
 
 export default function LearnerCalendar() {
   const [view, setView] = useState('month');

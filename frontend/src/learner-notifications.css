@@ -1,0 +1,29 @@
+.notification-page { display:grid; gap:1rem; }
+.notification-page h1 { font-size:clamp(1.65rem,3.3vw,2.5rem); letter-spacing:-.04em; overflow-wrap:anywhere; }
+.notification-page p,.notification-page time,.notification-page small { color:var(--muted); }
+.notification-heading,.notification-filters,.notification-meta { display:flex; justify-content:space-between; align-items:center; gap:.75rem; flex-wrap:wrap; }
+.notification-action,.notification-link,.notification-schedule { display:inline-flex; align-items:center; gap:.45rem; }
+.notification-link { color:#aa2027; font-size:.9rem; font-weight:700; width:fit-content; }
+.notification-filters { padding-bottom:1rem; border-bottom:1px solid var(--line); }
+.notification-filters select { width:min(100%,20rem); margin:0; }
+.notification-filters button { border:0; background:transparent; border-radius:.5rem; padding:.5rem .85rem; font-weight:700; }
+.notification-filters button[aria-pressed=true] { color:#aa2027; background:#fce9ea; }
+.notification-feed ul { list-style:none; display:grid; gap:.5rem; padding:0; margin:.8rem 0 0; }
+.notification-feed li { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:.75rem; padding:1rem; border-radius:.6rem; }
+.notification-feed li[data-unread=true] { background:#fff4f4; }
+.notification-icon { display:grid; place-items:center; width:2.5rem; height:2.5rem; border-radius:.6rem; background:#edf0f6; color:#47556d; }
+.notification-copy { min-width:0; overflow-wrap:anywhere; }
+.notification-copy h2 { font-size:1.08rem; margin:.25rem 0; }
+.notification-copy p { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; margin:.25rem 0; }
+.notification-row-action { display:flex; flex-direction:column; justify-content:space-between; gap:.5rem; align-items:flex-end; font-size:.82rem; }
+.notification-detail { padding:clamp(1rem,3vw,2rem); }
+.notification-meta { justify-content:flex-start; margin-bottom:1rem; }
+.notification-meta p { margin:.15rem 0 0; }
+.notification-batch { margin-left:auto; padding:.35rem .65rem; border-radius:2rem; background:#edf0f6; font-size:.8rem; }
+.notification-message { margin-top:1rem; padding:1.2rem 0; border-top:1px solid var(--line); white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.7; }
+.notification-note { font-size:.84rem; }
+@media(max-width:640px) {
+  .notification-feed li { grid-template-columns:auto minmax(0,1fr); padding:.7rem; }
+  .notification-row-action { grid-column:2; align-items:flex-start; }
+  .notification-batch { margin-left:0; }
+}

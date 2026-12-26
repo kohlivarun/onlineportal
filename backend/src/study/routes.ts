@@ -36,7 +36,7 @@ export function studyRoutes(video?: PlaybackProvider) {
 
   router.get('/study/dashboard', async (req, res) => {
     const session = await requireSession(req);
-    res.json(await dashboardStudy(session.userId));
+    res.json(await dashboardStudy(session.userId, id.optional().parse(req.query.enrollmentId)));
   });
   router.get('/enrollments/:enrollmentId/study', async (req, res) => {
     const session = await requireSession(req);

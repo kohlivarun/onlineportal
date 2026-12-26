@@ -358,6 +358,7 @@ model LessonCompletion {
   reviewer      User        @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
 
   @@id([enrollmentId, batchLessonId])
+  @@index([batchId, enrollmentId])
 }
 
 model EnrollmentEvent {
