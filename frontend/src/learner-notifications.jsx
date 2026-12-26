@@ -13,45 +13,6 @@ function NotificationTime({ value }) {
   return <time dateTime={value}>{dateFormat.format(new Date(value))}</time>;
 }
 
-const calendarTime = value => new Date(value).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-const calendarText = value => value.replaceAll('\\', '\\\\').replace(/\r\n|\r|\n/g, '\\n').replaceAll(';', '\\;').replaceAll(',', '\\,');
-
-function foldCalendarLine(line) {
-  const encoder = new TextEncoder();
-  let output = '';
-  let bytes = 0;
-  for (const character of line) {
-    const length = encoder.encode(character).length;
-    if (bytes + length > 75) {
-      output += '\r\n ';
-      bytes = 1;
-    }
-    output += character;
-    bytes += length;
-  }
-  return output;
-}
-
-function addToCalendar(event) {
-  const lines = [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Coding Blocks//Classroom//EN',
-    'BEGIN:VEVENT', 'UID:' + event.id + '@classroom.codingblocks.com',
-    'DTSTAMP:' + calendarTime(event.publishedAt ?? event.startsAt),
-    'DTSTART:' + calendarTime(event.startsAt), 'DTEND:' + calendarTime(event.endsAt),
-    'SUMMARY:' + calendarText(event.title), 'DESCRIPTION:' + calendarText(event.description ?? ''),
-    'END:VEVENT', 'END:VCALENDAR',
-  ];
-  const blob = new Blob([lines.map(foldCalendarLine).join('\r\n') + '\r\n'], { type: 'text/calendar;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'classroom-' + event.id + '.ics';
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function AnnouncementDetail({ item, enrollment }) {
   const action = useAction();
   useEffect(() => {
@@ -88,7 +49,6 @@ function NotificationInbox() {
   const action = useAction();
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [batch, setBatch] = useState('');
-  const [calendarMessage, setCalendarMessage] = useState('');
   return <div className="notification-page">
     <header className="notification-heading">
       <div><h1>Notifications</h1><p>Announcements and updates from your courses and batches.</p></div>
@@ -128,7 +88,6 @@ function NotificationInbox() {
           </select>
         </div>
         {data.truncated && <p className="notification-note">Showing the latest available notifications.</p>}
-        {calendarMessage && <p role="status">{calendarMessage}</p>}
         <DataTable rows={items.map((item, index) => ({ ...item, number: index + 1 }))} columns={[
           ['S.No', 'number'],
           ['Notification', item => <div className="notification-copy"><strong>{item.title}</strong>
@@ -140,10 +99,7 @@ function NotificationInbox() {
           ['Actions', item => item.kind === 'ANNOUNCEMENT'
             ? <a className="notification-link" href={inbox + '?' + new URLSearchParams({ enrollment: item.enrollmentId, announcement: item.id })}>
               View announcement <ArrowRight size={16} aria-hidden="true" /></a>
-            : <button type="button" className="button secondary notification-action" onClick={() => {
-              addToCalendar(item);
-              setCalendarMessage('Open the downloaded calendar file in your calendar app to add ' + item.title + '.');
-            }}><CalendarDays size={16} aria-hidden="true" /> Add to calendar</button>],
+            : ''],
         ]} empty={unreadOnly ? 'No unread announcements.' : 'No notifications yet.'} />
       </section>;
     }}</State>

@@ -68,3 +68,6 @@
 .directory-actions { flex-wrap:nowrap; white-space:nowrap; }
 .directory-actions > .button { padding:.38rem .6rem; font-size:.82rem; }
 .admin-shell .content-name-edit { display:inline-grid; place-items:center; min-width:34px; min-height:34px; padding:.35rem; }
+.notification-table-footer { display:flex; justify-content:flex-end; margin-top:1rem; }
+.admin-shell .notification-compose { width:min(38rem, calc(100% - 2rem)); max-height:calc(100dvh - 2rem); overflow:auto; color:var(--ink); background:var(--paper); }
+.notification-compose::backdrop { background:#17233a66; }

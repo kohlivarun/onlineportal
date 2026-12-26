@@ -182,6 +182,21 @@ test('calendar, staff publication, announcement receipts and reviewed activity',
   assert.ok(!institutionInbox.announcements.some(item => item.id === personal.id));
   assert.ok(!(await request(calendar, 200, learner)).entries.some(item => item.eventId === institutional.id));
 
+  const unselected = await db.enrollment.create({ data: { userId: outsider.id, batchId: batch.id } });
+  const unselectedPath = learning + '/enrollments/' + unselected.id;
+  const group = await request(events, 201, staff, 'POST', {
+    ...notice, title: 'Selected learner announcement', targetEnrollmentIds: [enrollment.id, institutionEnrollment.id],
+  });
+  assert.equal(group.recipients.length, 2);
+  await request(events + '/' + group.id + '/publish', 200, staff, 'POST');
+  for (const [path, student] of [[learnerPath, learner], [institutionPath, institutionLearner]]) {
+    assert.ok((await request(learning + '/notifications', 200, student)).announcements.some(item => item.id === group.id));
+    await request(atEvent(path, group) + '/read', 200, student, 'POST');
+  }
+  assert.ok(!(await request(learning + '/notifications', 200, outsider)).announcements.some(item => item.id === group.id));
+  await request(atEvent(unselectedPath, group), 404, outsider);
+  await request(atEvent(unselectedPath, group) + '/read', 404, outsider, 'POST');
+
   await db.lessonStudy.create({ data: { enrollmentId: enrollment.id, batchLessonId: scheduled[0].id,
     batchId: batch.id, firstOpenedAt: at(-1), lastOpenedAt: at(-1) } });
   assert.equal((await request(learning + '/activity', 200, learner)).current, 0);

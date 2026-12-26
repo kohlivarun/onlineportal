@@ -21,9 +21,10 @@ const draft = z.object({
     return url && url.protocol === 'https:' && !url.username && !url.password && !url.port;
   }).optional(),
   targetEnrollmentId: id.optional(), targetOrganizationId: id.optional(),
+  targetEnrollmentIds: z.array(id).min(1).max(100).optional(),
 }).strict().refine(event => (!event.meetingUrl || ['WEBINAR', 'GENERAL'].includes(event.kind)) &&
-  !(event.targetEnrollmentId && event.targetOrganizationId) &&
-  (!(event.targetEnrollmentId || event.targetOrganizationId) || event.kind === 'ANNOUNCEMENT'));
+  [event.targetEnrollmentId, event.targetOrganizationId, event.targetEnrollmentIds].filter(Boolean).length <= 1 &&
+  (!(event.targetEnrollmentId || event.targetOrganizationId || event.targetEnrollmentIds) || event.kind === 'ANNOUNCEMENT'));
 
 async function enrollmentContext(req: Request) {
   const session = await requireSession(req);
@@ -76,7 +77,8 @@ export function engagementAdminRoutes() {
   });
   router.post(events, sameOrigin, async (req, res) => {
     const session = await requireStaff(req);
-    res.status(201).json(await createEvent(id.parse(req.params.batchId), session.userId, draft.parse(req.body)));
+    const publishNow = z.literal('true').optional().parse(req.query.publish) === 'true';
+    res.status(201).json(await createEvent(id.parse(req.params.batchId), session.userId, draft.parse(req.body), publishNow));
   });
   router.post(events + '/:eventId/:action', sameOrigin, async (req, res) => {
     const session = await requireStaff(req);

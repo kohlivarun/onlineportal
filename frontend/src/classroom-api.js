@@ -22,5 +22,5 @@ export function useAction() {
     catch (failure) { setError(failure.message); }
     finally { setBusy(false); }
   }
-  return { busy, error, run };
+  return { busy, error, run, clearError: () => setError('') };
 }

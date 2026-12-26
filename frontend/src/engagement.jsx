@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useResource } from './use-resource';
 import { classroomApi, useAction } from './classroom-api';
-import { Empty, Header, State } from './ui';
+import { DataTable, Empty, Header, State } from './ui';
 
 const eventTypes = { WEBINAR: 'Webinar', TEST: 'Test', GENERAL: 'Batch event', ANNOUNCEMENT: 'Announcement' };
 const entryTypes = {
@@ -200,9 +200,11 @@ export function BatchEvents({ id, defaultKind = 'WEBINAR' }) {
   const path = 'admin/engagement/batches/' + id + '/events';
   const resource = useResource(signal => classroomApi(path, { signal }), [id]);
   const action = useAction();
+  const dialog = useRef(null);
   const [kind, setKind] = useState(defaultKind);
   const [audience, setAudience] = useState('batch');
   const [target, setTarget] = useState('');
+  const [learners, setLearners] = useState([]);
   const [audienceSearch, setAudienceSearch] = useState('');
   const recipients = useResource(signal => kind === 'ANNOUNCEMENT' && audience !== 'batch' ?
     classroomApi('admin/engagement/batches/' + id + '/audience?' + new URLSearchParams({ q: audienceSearch }), { signal }) :
@@ -212,29 +214,64 @@ export function BatchEvents({ id, defaultKind = 'WEBINAR' }) {
     const form = event.currentTarget;
     const formData = new FormData(form);
     action.run(async () => {
-      await classroomApi(path, { method: 'POST', body: {
+      await classroomApi(path + '?publish=true', { method: 'POST', body: {
         kind, title: formData.get('title'), description: formData.get('description'),
         startsAt: utcFormTime(formData.get('startsAt')), endsAt: utcFormTime(formData.get('endsAt')),
         ...(formData.get('meetingUrl') && { meetingUrl: formData.get('meetingUrl') }),
         ...(kind === 'ANNOUNCEMENT' && audience === 'institution' && { targetOrganizationId: target }),
-        ...(kind === 'ANNOUNCEMENT' && audience === 'learner' && { targetEnrollmentId: target }),
+        ...(kind === 'ANNOUNCEMENT' && audience === 'learner' && { targetEnrollmentIds: learners.map(learner => learner.id) }),
       } });
+      dialog.current?.close();
       form.reset();
       setTarget('');
+      setLearners([]);
       resource.reload();
     });
   }
-  function change(item, status) {
+  function remove(item) {
+    if (!window.confirm('Delete “' + item.title + '” from Classroom notifications and calendars?')) return;
     action.run(async () => {
-      await classroomApi(path + '/' + item.id + '/' + status, { method: 'POST' });
+      await classroomApi(path + '/' + item.id + '/cancel', { method: 'POST' });
       resource.reload();
     });
   }
+  const create = () => {
+    action.clearError();
+    dialog.current?.showModal();
+  };
   return <section className="panel subsection">
-    <h2>Batch events and announcements</h2>
+    <div className="admin-section-heading">
+      <h2>Batch events and announcements</h2>
+      <button type="button" className="button primary" onClick={create} disabled={resource.pending || Boolean(resource.error)}>Create Notification</button>
+    </div>
     {action.error && <p role="alert">{action.error}</p>}
     <State resource={resource}>{data => <>
       <p>Batch dates in UTC · {dateTime(data.startsAt, 'UTC')} – {dateTime(data.endsAt, 'UTC')}</p>
+      <DataTable rows={data.events.map((item, index) => ({ ...item, number: index + 1 }))} columns={[
+        ['S.No', 'number'],
+        ['Notification', item => <details><summary>{item.title}</summary>
+          <p className="calendar-description">{item.description}</p>
+          {item.kind === 'ANNOUNCEMENT' && <small>Audience · {item.recipients?.map(({ enrollment }) => enrollment.user.displayName).join(', ') || item.targetEnrollment?.user.displayName ||
+            item.targetOrganization?.organization.name || 'Everyone in this batch'}</small>}
+        </details>],
+        ['Date and time', item => dateTime(item.publishedAt ?? item.createdAt, data.timezone)],
+        ['Type', item => item.kind === 'ANNOUNCEMENT' ? 'Announcement' : 'Event'],
+        ['Start date/time', item => item.kind === 'ANNOUNCEMENT' ? '' : dateTime(item.startsAt, data.timezone)],
+        ['End date/time', item => item.kind === 'ANNOUNCEMENT' ? '' : dateTime(item.endsAt, data.timezone)],
+        ['Status', item => <span className="admin-pill" data-tone={item.publishedAt && !item.canceledAt ? 'positive' : undefined}>
+          {item.canceledAt ? 'Canceled' : item.publishedAt ? 'Published' : 'Draft'}</span>],
+        ['Actions', item => <button className="button secondary" disabled={action.busy}
+          onClick={() => remove(item)}>Delete</button>],
+      ]} empty="No announcements or events in this batch." />
+      <div className="notification-table-footer">
+        <button type="button" className="button primary" onClick={create}>Create Notification</button>
+      </div>
+      <dialog ref={dialog} className="panel notification-compose" aria-labelledby="notification-compose-title">
+        <div className="admin-section-heading"><h3 id="notification-compose-title">Create notification</h3>
+          <button type="button" className="button secondary" onClick={() => dialog.current?.close()}>Close</button>
+        </div>
+        {action.error && <p role="alert">{action.error}</p>}
+        {kind !== 'ANNOUNCEMENT' && <p>This event will appear in the batch’s Classroom calendar.</p>}
       <form className="stacked-form" onSubmit={submit}>
         <label>Event type <select value={kind} onChange={event => setKind(event.target.value)}>
           {Object.entries(eventTypes).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
@@ -247,46 +284,46 @@ export function BatchEvents({ id, defaultKind = 'WEBINAR' }) {
           <input name="meetingUrl" type="url" maxLength={2048} />
         </label>}
         {kind === 'ANNOUNCEMENT' && <>
-          <label>Audience <select value={audience} onChange={event => {
+          <label>Audience <select aria-label="Audience" value={audience} onChange={event => {
             setAudience(event.target.value);
             setTarget('');
+            setLearners([]);
             setAudienceSearch('');
           }}>
             <option value="batch">Everyone in this batch</option>
             <option value="institution">An institution in this batch</option>
-            <option value="learner">One learner in this batch</option>
+            <option value="learner">Selected learners in this batch</option>
           </select></label>
+          {audience === 'learner' && <div className="admin-content-entry">
+            <strong>{learners.length} selected</strong>
+            <div className="row">{learners.map(learner => <button key={learner.id} type="button" className="button secondary"
+              aria-label={'Remove ' + learner.user.displayName}
+              onClick={() => setLearners(current => current.filter(item => item.id !== learner.id))}>{learner.user.displayName} ×</button>)}</div>
+          </div>}
           {audience !== 'batch' && <>
             <label>Search recipients <input type="search" value={audienceSearch} maxLength={120}
               onChange={event => { setAudienceSearch(event.target.value); setTarget(''); }} /></label>
             <State resource={recipients}>{data => data && <>
-              <label>Recipient <select value={target} required onChange={event => setTarget(event.target.value)}>
+              {audience === 'institution' ? <label>Recipient <select value={target} required onChange={event => setTarget(event.target.value)}>
                 <option value="">Choose a recipient</option>
-                {audience === 'institution' ? data.organizations.map(row => <option key={row.id} value={row.id}>{row.name}</option>) :
-                  data.students.map(row => <option key={row.id} value={row.id}>
-                    {row.user.displayName}{row.user.email ? ' · ' + row.user.email : ''}
-                  </option>)}
-              </select></label>
+                {data.organizations.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+              </select></label> : <fieldset>
+                <legend>Select learners</legend>
+                {!data.students.length && <p>No learners match this search.</p>}
+                {data.students.map(row => {
+                  const selected = learners.some(learner => learner.id === row.id);
+                  return <label key={row.id}><input type="checkbox" checked={selected} disabled={!selected && learners.length >= 100}
+                    onChange={() => setLearners(current => selected ? current.filter(learner => learner.id !== row.id) : [...current, row])} />
+                    {' '}{row.user.displayName}{row.user.email ? ' · ' + row.user.email : ''}</label>;
+                })}
+              </fieldset>}
               {data.truncated && <small>Showing the first 50 matches. Search by name or learner email.</small>}
             </>}</State>
           </>}
         </>}
-        <button className="button primary" disabled={action.busy || kind === 'ANNOUNCEMENT' && audience !== 'batch' && !target}>Save event draft</button>
-      </form>
+        <button className="button primary" disabled={action.busy || kind === 'ANNOUNCEMENT' && (audience === 'learner' ? !learners.length : audience === 'institution' && !target)}>{kind === 'ANNOUNCEMENT' ? 'Create announcement' : 'Create event'}</button>
+      </form></dialog>
       {data.truncated && <p>Showing the latest 100 events.</p>}
-      <ul className="notes">{data.events.map(item => <li key={item.id}>
-        <h3>{item.title}</h3>
-        <p>{eventTypes[item.kind]} · {dateTime(item.startsAt, data.timezone)} ({data.timezone}) · {
-          item.canceledAt ? 'Canceled' : item.publishedAt ? 'Published' : 'Draft'
-        }</p>
-        {item.kind === 'ANNOUNCEMENT' && <p>Audience · {item.targetEnrollment?.user.displayName ||
-          item.targetOrganization?.organization.name || 'Everyone in this batch'}</p>}
-        {!item.canceledAt && <div className="calendar-controls">
-          {!item.publishedAt && <button className="button primary" disabled={action.busy || new Date(item.endsAt) <= new Date()}
-            onClick={() => change(item, 'publish')}>Publish event</button>}
-          <button className="button secondary" disabled={action.busy} onClick={() => change(item, 'cancel')}>Cancel event</button>
-        </div>}
-      </li>)}</ul>
     </>}</State>
   </section>;
 }

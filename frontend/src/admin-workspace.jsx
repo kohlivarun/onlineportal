@@ -53,9 +53,10 @@ function BatchSelect({ rows, value, onChange, all = false }) {
 
 export function AdminNotifications() {
   const batches = useResource(signal => classroomApi('admin/curriculum/batches', { signal }));
-  const [batch, setBatch] = useState('');
+  const [selected, setBatch] = useState('');
+  const batch = selected || batches.data?.[0]?.id || '';
   return <><Header title="Notifications" subtitle="Publish announcements to a batch, an organization, or an individual learner." />
-    <State resource={batches}>{rows => <BatchSelect rows={rows} value={batch} onChange={setBatch} />}</State>
+    <State resource={batches}>{rows => rows.length ? <BatchSelect rows={rows} value={batch} onChange={setBatch} /> : <p>No batches are available.</p>}</State>
     {batch && <BatchEvents id={batch} key={batch} defaultKind="ANNOUNCEMENT" />}
   </>;
 }

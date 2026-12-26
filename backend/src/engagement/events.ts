@@ -14,7 +14,8 @@ const eventFields = {
 
 export function audience(enrollmentId: string, organizationId: string | null): Prisma.BatchEventWhereInput[] {
   return [
-    { targetEnrollmentId: null, targetOrganizationId: null },
+    { targetEnrollmentId: null, targetOrganizationId: null, recipients: { none: {} } },
+    { recipients: { some: { enrollmentId } } },
     { targetEnrollmentId: enrollmentId },
     ...(organizationId ? [{ targetOrganizationId: organizationId }] : []),
   ];
@@ -29,8 +30,9 @@ function activeOrganization(row: { organizationId: string | null; organizationMe
 }
 
 const staffFields = {
-  ...eventFields, meetingUrl: true, publishedAt: true, canceledAt: true,
+  ...eventFields, meetingUrl: true, createdAt: true, publishedAt: true, canceledAt: true,
   targetEnrollment: { select: { id: true, user: { select: { displayName: true } } } },
+  recipients: { select: { enrollment: { select: { id: true, user: { select: { displayName: true } } } } } },
   targetOrganization: { select: { organization: { select: { id: true, name: true } } } },
 } as const;
 
@@ -40,7 +42,7 @@ export async function staffEvents(batchId: string) {
   });
   if (!batch) throw missing();
   const events = await db.batchEvent.findMany({
-    where: { batchId }, select: staffFields, orderBy: [{ startsAt: 'desc' }, { id: 'desc' }], take: 101,
+    where: { batchId, canceledAt: null }, select: staffFields, orderBy: [{ startsAt: 'desc' }, { id: 'desc' }], take: 101,
   });
   return { ...batch, events: events.slice(0, 100), truncated: events.length > 100 };
 }
@@ -68,10 +70,10 @@ export async function eventAudience(batchId: string, q: string) {
 
 type EventDraft = {
   kind: BatchEventKind; title: string; description: string; startsAt: Date; endsAt: Date; meetingUrl?: string;
-  targetEnrollmentId?: string; targetOrganizationId?: string;
+  targetEnrollmentId?: string; targetOrganizationId?: string; targetEnrollmentIds?: string[];
 };
 
-export async function createEvent(batchId: string, actorId: string, draft: EventDraft) {
+export async function createEvent(batchId: string, actorId: string, draft: EventDraft, publishNow = false) {
   return db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Batch" WHERE id = ${batchId}::uuid FOR SHARE`;
     const batch = await tx.batch.findUnique({ where: { id: batchId }, select: { startsAt: true, endsAt: true } });
@@ -85,7 +87,22 @@ export async function createEvent(batchId: string, actorId: string, draft: Event
       where: { organizationId: draft.targetOrganizationId, batchId, organization: { disabledAt: null } },
       select: { batchId: true },
     })) throw missing();
-    return tx.batchEvent.create({ data: { batchId, createdById: actorId, ...draft }, select: staffFields });
+    const now = new Date();
+    if (publishNow && draft.endsAt <= now) throw new ApiError(409, 'EVENT_UNAVAILABLE', 'Choose an end time in the future.');
+    const { targetEnrollmentIds, ...fields } = draft;
+    const ids = [...new Set(targetEnrollmentIds)];
+    if (ids.length && await tx.enrollment.count({
+      where: { id: { in: ids }, batchId, revokedAt: null, user: { role: 'STUDENT', suspendedAt: null } },
+    }) !== ids.length) throw missing();
+    return tx.batchEvent.create({
+      data: { batchId, createdById: actorId, ...fields,
+        ...(publishNow && { publishedAt: now, publishedById: actorId }),
+        // An older release still treats this as learner-targeted during a rollback.
+        ...(ids.length && { targetEnrollmentId: ids[0],
+          recipients: { createMany: { data: ids.map(enrollmentId => ({ enrollmentId })) } } }),
+      },
+      select: staffFields,
+    });
   });
 }
 
@@ -165,8 +182,10 @@ export async function readAnnouncement(userId: string, enrollmentId: string, eve
       SELECT id FROM "BatchEvent" WHERE id = ${eventId}::uuid AND "batchId" = ${batchId}::uuid
         AND kind = 'ANNOUNCEMENT' AND "publishedAt" IS NOT NULL AND "canceledAt" IS NULL
         AND "startsAt" <= ${now.toISOString()}::timestamptz
-        AND (("targetEnrollmentId" IS NULL AND "targetOrganizationId" IS NULL)
-          OR "targetEnrollmentId" = ${enrollmentId}::uuid OR "targetOrganizationId" = ${organizationId}::uuid)
+        AND (("targetEnrollmentId" IS NULL AND "targetOrganizationId" IS NULL AND NOT EXISTS (
+          SELECT 1 FROM "AnnouncementRecipient" WHERE "eventId" = "BatchEvent".id
+        )) OR "targetEnrollmentId" = ${enrollmentId}::uuid OR "targetOrganizationId" = ${organizationId}::uuid
+          OR EXISTS (SELECT 1 FROM "AnnouncementRecipient" WHERE "eventId" = "BatchEvent".id AND "enrollmentId" = ${enrollmentId}::uuid))
       FOR SHARE
     `;
     if (!rows.length) throw missing();

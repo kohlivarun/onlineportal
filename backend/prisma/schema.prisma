@@ -364,6 +364,7 @@ model Enrollment {
   events        EnrollmentEvent[]
   studyStates LessonStudy[]
   announcementsRead AnnouncementRead[]
+  announcementRecipients AnnouncementRecipient[]
   targetedAnnouncements BatchEvent[] @relation("AnnouncementEnrollment")
   attendanceLinks LectureRosterLink[]
   organizationGrant OrganizationBatch? @relation(fields: [organizationId, batchId], references: [organizationId, batchId], onDelete: Restrict)
@@ -547,9 +548,21 @@ model BatchEvent {
   targetEnrollment Enrollment? @relation("AnnouncementEnrollment", fields: [targetEnrollmentId, batchId], references: [id, batchId], onDelete: Restrict)
   targetOrganization OrganizationBatch? @relation("AnnouncementOrganization", fields: [targetOrganizationId, batchId], references: [organizationId, batchId], onDelete: Restrict)
   readers       AnnouncementRead[]
+  recipients AnnouncementRecipient[]
 
   @@unique([id, batchId])
   @@index([batchId, startsAt])
+}
+
+model AnnouncementRecipient {
+  eventId String @db.Uuid
+  enrollmentId String @db.Uuid
+  batchId String @db.Uuid
+  event BatchEvent @relation(fields: [eventId, batchId], references: [id, batchId], onDelete: Restrict)
+  enrollment Enrollment @relation(fields: [enrollmentId, batchId], references: [id, batchId], onDelete: Restrict)
+
+  @@id([eventId, enrollmentId])
+  @@index([enrollmentId, batchId])
 }
 
 model AnnouncementRead {
