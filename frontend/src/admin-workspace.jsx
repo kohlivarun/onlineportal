@@ -1,3 +1,5 @@
+import { ArrowRight, Bell, BookOpen, CalendarDays, ChartNoAxesColumnIncreasing, GraduationCap, Layers3, Users } from 'lucide-react';
+import { adminHref } from './admin-navigation';
 import { useState } from 'react';
 import { classroomApi, useAction } from './classroom-api';
 import { useResource } from './use-resource';
@@ -12,12 +14,18 @@ const dateTime = (time, timeZone) => new Intl.DateTimeFormat(undefined, {
 
 export function AdminDashboard() {
   const resource = useResource(signal => classroomApi('admin/overview', { signal }));
-  return <><Header title="Classroom administration" />
+  return <><Header title="Admin overview" subtitle="Monitor learner activity, manage curriculum, and coordinate upcoming classes." />
+    <section className="admin-grid" aria-label="Quick actions">
+      {[[BookOpen, 'Manage courses', 'courses'], [CalendarDays, 'Schedule a lecture', 'lectures'],
+        [Bell, 'Send a notification', 'notifications'], [ChartNoAxesColumnIncreasing, 'Review batch progress', 'batch-progress']]
+        .map(([Icon, label, tab]) => <a key={tab} className="panel admin-quick-link" href={adminHref(tab)}>
+          <Icon size={19} aria-hidden="true" />{label}<ArrowRight size={16} aria-hidden="true" /></a>)}
+    </section>
     <State resource={resource}>{data => <>
       <dl className="admin-metrics">{[
-        ['Learners', data.students], ['Courses', data.courses], ['Active batches', data.activeBatches],
-        ['Active enrollments', data.activeEnrollments], ['Learners signed in in the last 14 days', data.engagement],
-      ].map(([label, value]) => <div className="panel" key={label}><dt>{label}</dt><dd>{value.toLocaleString()}</dd></div>)}</dl>
+        ['Learners', data.students, Users], ['Courses', data.courses, BookOpen], ['Active batches', data.activeBatches, Layers3],
+        ['Active enrollments', data.activeEnrollments, GraduationCap], ['Learner sign-ins · 14 days', data.engagement, ChartNoAxesColumnIncreasing],
+      ].map(([label, value, Icon]) => <div className="panel" key={label}><dt><span className="admin-metric-icon"><Icon size={18} aria-hidden="true" /></span>{label}</dt><dd>{value.toLocaleString()}</dd></div>)}</dl>
       <section className="panel subsection"><h2>Daily learner sign-ins</h2>
         <ol className="admin-activity">{data.activity.map(row => <li key={row.day}>
           <time dateTime={row.day}>{row.day.slice(5)}</time>
@@ -37,7 +45,7 @@ export function AdminDashboard() {
 }
 
 function BatchSelect({ rows, value, onChange, all = false }) {
-  return <label>Batch<select value={value} onChange={event => onChange(event.target.value)}>
+  return <label>Batch<select aria-label="Batch" value={value} onChange={event => onChange(event.target.value)}>
     <option value="">{all ? 'All batches' : 'Choose a batch'}</option>
     {rows.map(batch => <option value={batch.id} key={batch.id}>{batch.version.title} · {batch.name}</option>)}
   </select></label>;
@@ -46,7 +54,7 @@ function BatchSelect({ rows, value, onChange, all = false }) {
 export function AdminNotifications() {
   const batches = useResource(signal => classroomApi('admin/curriculum/batches', { signal }));
   const [batch, setBatch] = useState('');
-  return <><Header title="Notifications and events" />
+  return <><Header title="Notifications" subtitle="Publish announcements to a batch, an organization, or an individual learner." />
     <State resource={batches}>{rows => <BatchSelect rows={rows} value={batch} onChange={setBatch} />}</State>
     {batch && <BatchEvents id={batch} key={batch} defaultKind="ANNOUNCEMENT" />}
   </>;
@@ -65,7 +73,7 @@ export function AdminLectureCalendar() {
     from: monthRange(month).toISOString(), to: monthRange(month, 1).toISOString(), ...(batch && { batch }),
   }), { signal }), [month, batch]);
   const changeMonth = offset => setMonth(monthRange(month, offset).toISOString().slice(0, 7));
-  return <><Header title="Lecture calendar" />
+  return <><Header title="Lecture calendar" subtitle="Review scheduled sessions across batches by month." />
     <div className="row">
       <button className="button secondary" onClick={() => changeMonth(-1)}>Previous month</button>
       <label>Month<input type="month" value={month} onChange={event => { if (event.target.value) setMonth(event.target.value); }} /></label>
@@ -92,8 +100,8 @@ export function AdminUsers() {
   const resource = useResource(signal => classroomApi('admin/users?' + new URLSearchParams({ q: query }), { signal }), [query]);
   const action = useAction();
   const [created, setCreated] = useState(null);
-  return <><Header title="Users" />
-    <section className="panel subsection"><h2>Create student</h2>
+  return <><Header title="Users" subtitle="Find Classroom accounts, create student profiles, and manage staff access." />
+    <details className="panel subsection admin-content-entry"><summary>Create student</summary>
       <p>Use a student’s existing OneAuth ID. They activate their Classroom profile at their first Coding Blocks sign-in.</p>
       <form className="stack" onSubmit={event => {
         event.preventDefault();
@@ -114,7 +122,7 @@ export function AdminUsers() {
         {action.error && <p role="alert">{action.error}</p>}
         {created && <p role="status">Created {created.displayName}. Use OneAuth ID {created.identities[0].subject} to enroll them in a batch.</p>}
       </form>
-    </section>
+    </details>
     <section className="panel subsection"><h2>User directory</h2>
       <label>Search name or OneAuth ID<input type="search" value={query} maxLength={100} onChange={event => setQuery(event.target.value)} /></label>
       <State resource={resource}>{rows => <DataTable rows={rows} columns={[

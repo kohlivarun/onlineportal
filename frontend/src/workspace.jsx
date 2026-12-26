@@ -1,4 +1,6 @@
-import { Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumnIncreasing, CircleHelp, ClipboardCheck, ClipboardList, FileText, GraduationCap, LayoutDashboard, RotateCcw, Search, Settings, UserRound, Users } from 'lucide-react';
+import { adminGroups, adminHref } from './admin-navigation';
+import './admin-workspace.css';
+import { Bell, BookOpen, Building2, CalendarDays, ChartNoAxesColumnIncreasing, CircleHelp, ClipboardCheck, ClipboardList, FileText, GraduationCap, LayoutDashboard, RotateCcw, Search } from 'lucide-react';
 
 const learnerLinks = [
   ['Overview', '/app/dashboard', LayoutDashboard],
@@ -70,34 +72,34 @@ export default function Workspace({ user, path, children }) {
   if (user.role === 'STUDENT') return <StudentWorkspace user={user} path={path}>{children}</StudentWorkspace>;
   const institution = user.role === 'ORG_ADMIN';
   const nav = new URLSearchParams(location.search).get('tab');
-  const links = institution ? [['Institution dashboard', '/app/organizations', Building2]] : [
-    ['Dashboard', '/app/admin', LayoutDashboard],
-    ['Courses and batches', '/app/admin?tab=courses', BookOpen],
-    ['Notifications', '/app/admin?tab=notifications', Bell],
-    ['Lectures and attendance', '/app/admin?tab=lectures', ClipboardCheck],
-    ['Lecture calendar', '/app/admin?tab=calendar', CalendarDays],
-    ...(user.role === 'SUPER_ADMIN' ? [
-      ['Users', '/app/admin?tab=users', Users],
-      ['Organizations and quotas', '/app/admin?tab=organizations', Building2],
-    ] : []),
-  ];
-  links.push(['Account', '/app/account', Settings]);
+  const groups = institution ? [['Workspace', [['Institution dashboard', '/app/organizations', Building2]]]] :
+    adminGroups.map(([group, entries]) => [group, entries
+      .filter(([, , , master]) => !master || user.role === 'SUPER_ADMIN')
+      .map(([label, tab, Icon]) => [label, adminHref(tab), Icon])]);
   const activeHref = path === '/app/admin' && nav ? path + '?tab=' + nav : path;
-  const title = institution ? 'Institution administration' : user.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Administration';
+  const activeLabel = groups.flatMap(([, links]) => links).find(([, href]) => href === activeHref)?.[0] ?? 'Account';
+  const title = institution ? 'Institution administration' : user.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Administrator';
+  const initials = user.displayName.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
 
-  return <div className="classroom-workspace">
+  return <div className="classroom-workspace admin-shell">
+    <a href="#main" className="student-skip-link">Skip to content</a>
     <aside className="workspace-sidebar">
       <ClassroomBrand />
       <nav aria-label="Staff navigation">
-        {links.map(([label, href, Icon]) => <a key={href} href={href} aria-current={activeHref === href ? 'page' : undefined}>
-          <Icon size={17} aria-hidden="true" />{label}
-        </a>)}
+        {groups.map(([group, links]) => <section key={group} aria-label={group}>
+          <h2>{group}</h2>
+          {links.map(([label, href, Icon]) => <a key={href} href={href} aria-current={activeHref === href ? 'page' : undefined}>
+            <Icon size={17} aria-hidden="true" />{label}
+          </a>)}
+        </section>)}
       </nav>
     </aside>
     <div className="workspace-body">
       <header className="workspace-topbar">
-        <span><GraduationCap size={20} aria-hidden="true" />{title}</span>
-        <a href="/app/account"><UserRound size={18} aria-hidden="true" />{user.displayName}</a>
+        <span><GraduationCap size={20} aria-hidden="true" /> Administration <span aria-hidden="true">/</span> <strong>{activeLabel}</strong></span>
+        <a className="admin-account" href="/app/account"><span className="admin-avatar" aria-hidden="true">{initials}</span>
+          <span>{user.displayName}<small>{title}</small></span>
+        </a>
       </header>
       <main className="workspace-main" id="main">{children}</main>
     </div>

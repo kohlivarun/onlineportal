@@ -5,7 +5,7 @@ import { sameOrigin, requireSession } from '../auth/access.js';
 import { accessibleStudyLessons, dashboardStudy } from '../curriculum/access.js';
 import { RevisionStatus } from '../generated/prisma/client.js';
 import { ApiError } from '../errors.js';
-import { markOpened, readStudy, samplePlayback, startPlayback, updateStudy } from './service.js';
+import { markCovered, markOpened, readStudy, samplePlayback, startPlayback, updateStudy } from './service.js';
 import type { PlaybackProvider } from './video.js';
 
 const id = z.uuid();
@@ -61,6 +61,10 @@ export function studyRoutes(video?: PlaybackProvider) {
     const changes = z.object({ revision }).strict().parse(req.body);
     const updated = await updateStudy(...args, changes);
     res.json({ revision: updated.revision });
+  });
+  router.post(lesson + '/covered', sameOrigin, events, async (req, res) => {
+    await markCovered(...await context(req));
+    res.sendStatus(204);
   });
   router.post(lesson + '/visit', sameOrigin, events, async (req, res) => {
     await markOpened(...await context(req));

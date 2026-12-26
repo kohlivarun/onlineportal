@@ -27,3 +27,8 @@
   .notification-row-action { grid-column:2; align-items:flex-start; }
   .notification-batch { margin-left:0; }
 }
+.notification-feed .table-wrap { margin-top:.8rem; border:1px solid var(--line); border-radius:.65rem; }
+.notification-feed table { min-width:57rem; }
+.notification-feed th { background:#f4f6fa; }
+.notification-feed .notification-copy small { display:block; margin-top:.2rem; }
+.notification-feed .notification-action,.notification-feed .notification-link { white-space:nowrap; }

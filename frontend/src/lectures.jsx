@@ -153,7 +153,7 @@ export function LectureConsole({ path = 'admin/lectures', master = false, onAtte
     onAttendanceChange?.();
   }
   return <>
-    {master && <Header title="Lectures and attendance" action={<a href="/app/admin">Administration</a>} />}
+    {master && <Header title="Lectures & attendance" subtitle="Schedule sessions, manage batch rosters, and record attendance." action={<a href="/app/admin?tab=calendar">Open lecture calendar</a>} />}
     {!master && <h3>Lectures and attendance</h3>}
     {master && <details className="panel subsection"><summary>Schedule a shared lecture</summary>
       <State resource={batches}>{rows => <LectureForm batches={rows} onCreated={id => { setLecture(id); list.reload(); }} />}</State>

@@ -17,6 +17,7 @@ function assessmentType(lesson, kind) {
     if (lesson.type === 'CODING_QUESTION' && lesson.durationSeconds) return 'Coding round';
   } else {
     if (lesson.type === 'CODING_QUESTION' && !lesson.durationSeconds) return 'Coding assignment';
+    if (lesson.type === 'WEB_ASSIGNMENT') return 'Web assignment';
     if (lesson.type === 'DATA_SCIENCE_ASSIGNMENT') return 'Data science assignment';
   }
   return null;
@@ -49,7 +50,7 @@ export default function LearnerAssessments({ kind }) {
   const courses = useResource(async signal => (await classroomApi('learning/enrollments', { signal }))
     .filter(batch => ['ACTIVE', 'UPCOMING'].includes(batch.status)));
   return <div className="assessment-page">
-    <header><h1>{title}</h1><p>{kind === 'tests' ? 'Timed MCQ quizzes and coding rounds.' : 'Untimed coding and data science assignments.'}</p></header>
+    <header><h1>{title}</h1><p>{kind === 'tests' ? 'Timed MCQ quizzes and coding rounds.' : 'Untimed coding, web, and data science assignments.'}</p></header>
     <State resource={courses}>{batches => <>
       <div className="assessment-toolbar">
         <div role="group" aria-label="Filter by status">{['All', 'Available', 'Locked', 'Completed'].map(label =>
@@ -74,7 +75,7 @@ function AssessmentList({ batches, enrollment, filter, kind, Icon, action }) {
           const result = await classroomApi('learning/enrollments/' + batch.id, { signal });
           return result.modules.flatMap(module => module.lessons.flatMap(lesson => {
             const type = assessmentType(lesson, kind);
-            return type ? [{ ...lesson, batch, type, module: module.title, deadlineAt: module.deadlineAt,
+            return type ? [{ ...lesson, batch, type, module: module.title, deadlineAt: lesson.deadlineAt ?? module.deadlineAt,
               timezone: result.timezone }] : [];
           }));
         } catch (error) {

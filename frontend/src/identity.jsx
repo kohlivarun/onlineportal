@@ -4,6 +4,7 @@ import { useResource } from './use-resource';
 import { Header, State } from './ui';
 
 import { classroomApi } from './classroom-api';
+import AdminBatches from './admin-batches';
 import CurriculumAdmin from './curriculum-admin';
 import { LectureConsole, LearnerAttendance } from './lectures';
 import LearnerCalendar, { LearnerNotifications } from './engagement';
@@ -14,6 +15,7 @@ import RevisionNotebook from './revision-notebook';
 import LearnerAssessments from './learner-assessments';
 import { OrganizationConsole, OrganizationSettings } from './organization-console';
 import Workspace, { ClassroomBrand } from './workspace';
+import AdminProgress from './admin-progress';
 import { AdminDashboard, AdminLectureCalendar, AdminNotifications, AdminUsers } from './admin-workspace';
 
 const request = (path, options) => classroomApi('auth/' + path, options);
@@ -194,7 +196,9 @@ function SignedInWorkspace({ path }) {
     const user = { ...profile, displayName: displayName ?? profile.displayName };
     const staff = ['ADMIN', 'SUPER_ADMIN'].includes(user.role);
     let adminPage = <AdminDashboard />;
-    if (adminTab === 'courses') adminPage = <CurriculumAdmin />;
+    if (adminTab === 'courses' || adminTab === 'batches') adminPage = <AdminBatches />;
+    else if (['content', 'tests', 'assignments'].includes(adminTab)) adminPage = <CurriculumAdmin key={adminTab} view={adminTab} />;
+    else if (adminTab === 'batch-progress' || adminTab === 'student-progress') adminPage = <AdminProgress key={adminTab} student={adminTab === 'student-progress'} />;
     else if (adminTab === 'notifications') adminPage = <AdminNotifications />;
     else if (adminTab === 'lectures') adminPage = <LectureConsole master />;
     else if (adminTab === 'calendar') adminPage = <AdminLectureCalendar />;

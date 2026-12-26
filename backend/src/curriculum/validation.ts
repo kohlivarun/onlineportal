@@ -31,7 +31,7 @@ function https(value: string, youtube = false) {
   }
 }
 
-const lesson = z.object({
+const lessonInput = z.object({
   title,
   description,
   type: z.enum(LessonType),
@@ -64,7 +64,7 @@ export const draftInput = z.object({
   revision: z.number().int().nonnegative(),
   title,
   description,
-  modules: z.array(z.object({ title, lessons: z.array(lesson).max(40) }).strict()).max(24),
+  modules: z.array(z.object({ title, lessons: z.array(lessonInput).max(40) }).strict()).max(24),
   resources: z.array(resource).max(30),
 }).strict();
 export type DraftInput = z.infer<typeof draftInput>;
@@ -75,7 +75,9 @@ export const courseInput = z.object({
   description,
 }).strict();
 
+const delivery = z.enum(['CLASSROOM', 'LIVE', 'ONLINE']);
 export const batchInput = z.object({
+  delivery: delivery.optional(),
   versionId: uuid,
   name: title,
   timezone: z.string().trim().max(80).refine(value => {
@@ -92,6 +94,17 @@ export const batchInput = z.object({
   }).strict()).min(1).max(24),
 }).strict();
 export type BatchInput = z.infer<typeof batchInput>;
-export const batchWindowInput = z.object({ name: title, startsAt: windowTime, endsAt: windowTime }).strict()
+export const batchWindowInput = z.object({ name: title, startsAt: windowTime, endsAt: windowTime, delivery: delivery.optional() }).strict()
   .refine(item => item.startsAt < item.endsAt);
 export const lessonReleaseInput = z.object({ releasesAt: windowTime }).strict();
+
+export const batchContentInput = z.object({
+  revision: z.number().int().nonnegative(),
+  restrictPrevious: z.boolean(),
+  sections: z.array(z.object({
+    id: uuid, releasesAt: windowTime, deadlineAt: windowTime,
+    lessons: z.array(z.object({
+      id: uuid, releasesAt: windowTime.nullable(), deadlineAt: windowTime.nullable(),
+    }).strict()),
+  }).strict()),
+}).strict();

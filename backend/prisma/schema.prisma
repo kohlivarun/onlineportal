@@ -203,12 +203,23 @@ model CourseVersion {
   publishedAt DateTime?      @db.Timestamptz(3)
   archivedAt DateTime?       @db.Timestamptz(3)
   history     CourseVersionEvent[]
+  contentRevisions CourseContentRevision[]
   course      Course         @relation(fields: [courseId], references: [id], onDelete: Restrict)
   modules     CourseModule[]
   resources   CourseResource[]
   batches     Batch[]
 
   @@unique([courseId, number])
+}
+
+model CourseContentRevision {
+  versionId String @db.Uuid
+  revision Int
+  editedAt DateTime? @default(now()) @db.Timestamptz(3)
+  snapshot Json
+  version CourseVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+
+  @@id([versionId, revision])
 }
 
 enum CourseVersionAction {
@@ -229,6 +240,7 @@ model CourseVersionEvent {
 }
 
 model CourseModule {
+  batchOnly Boolean @default(false)
   id        String        @id @default(uuid()) @db.Uuid
   versionId String        @db.Uuid
   position  Int
@@ -242,6 +254,7 @@ model CourseModule {
 }
 
 model Lesson {
+  batchOnly Boolean @default(false)
   id          String       @id @default(uuid()) @db.Uuid
   moduleId    String       @db.Uuid
   position    Int
@@ -270,7 +283,17 @@ model CourseResource {
   @@unique([versionId, position])
 }
 
+enum BatchDelivery {
+  CLASSROOM
+  LIVE
+  ONLINE
+}
+
 model Batch {
+  createdAt DateTime? @default(now()) @db.Timestamptz(3)
+  delivery BatchDelivery?
+  restrictPrevious Boolean?
+  contentRevision Int @default(0)
   id        String        @id @default(uuid()) @db.Uuid
   versionId String        @db.Uuid
   name      String        @db.VarChar(180)
@@ -289,6 +312,8 @@ model Batch {
 }
 
 model BatchModule {
+  titleOverride String? @db.VarChar(180)
+  removedAt DateTime? @db.Timestamptz(3)
   id         String       @id @default(uuid()) @db.Uuid
   batchId    String       @db.Uuid
   versionId  String       @db.Uuid
@@ -304,6 +329,10 @@ model BatchModule {
 }
 
 model BatchLesson {
+  titleOverride String? @db.VarChar(180)
+  removedAt DateTime? @db.Timestamptz(3)
+  inheritsRelease Boolean @default(false)
+  deadlineAt DateTime? @db.Timestamptz(3)
   id             String       @id @default(uuid()) @db.Uuid
   batchModuleId  String       @db.Uuid
   moduleId       String       @db.Uuid
@@ -456,6 +485,7 @@ enum RevisionStatus {
 }
 
 model LessonStudy {
+  coveredAt DateTime? @db.Timestamptz(3)
   enrollmentId String        @db.Uuid
   batchLessonId String        @db.Uuid
   batchId       String        @db.Uuid

@@ -3,7 +3,7 @@ import Markdown from 'react-markdown';
 import { ArrowLeft, ArrowRight, Bell, BookOpen, Bookmark, ChevronDown, ChevronRight, CircleCheck, CodeXml, Download, FileText, ListChecks, LockKeyhole, NotebookPen, PanelRight, Paperclip, Play, Search, Share2, UserRound } from 'lucide-react';
 import { useResource } from './use-resource';
 import { Empty, Header, State } from './ui';
-import { classroomApi } from './classroom-api';
+import { classroomApi, useAction } from './classroom-api';
 import { Announcements, calendarUrl } from './engagement';
 import { LessonStudy, ProtectedVideo, ResumeLesson, RevisionShelf } from './lesson-study';
 import { ClassroomBrand } from './workspace';
@@ -176,6 +176,17 @@ function LessonHeading({ course, module, item, number, bookmark, onBookmark, fil
   </div>;
 }
 
+function MarkCovered({ path, onCovered }) {
+  const action = useAction();
+  return <div className="row">
+    <button className="button primary" disabled={action.busy} onClick={() => action.run(async () => {
+      await classroomApi(path + '/covered', { method: 'POST' });
+      onCovered();
+    })}>Mark as covered</button>
+    {action.error && <p role="alert">{action.error}</p>}
+  </div>;
+}
+
 function LessonNavigation({ enrollment, previous, next, completed }) {
   if (!previous && !next) return null;
   return <nav className="lesson-footer-nav" aria-label="Lesson navigation">
@@ -313,6 +324,7 @@ function Course({ id, lessonId, learnerId, displayName }) {
                 {item.type === 'NOTES' && !item.description && <p>No lesson notes have been added.</p>}
               </div>}
               <LessonTools key={lessonId} enrollment={id} item={item} lessonPath={lessonPath} resources={data.resources} isActive={data.status === 'ACTIVE'} />
+              {current?.restrictPrevious && !current.covered && <MarkCovered path={lessonPath} onCovered={course.reload} />}
               <LessonNavigation enrollment={id} previous={previous} next={next} completed={item.completedAt} />
             </>}</State> : <div className="student-course-overview">
               <h2 id="phase-lesson">Course Progress</h2>

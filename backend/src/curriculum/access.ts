@@ -9,6 +9,7 @@ import { loginStatus, recentLogin, reportLearner } from '../organizations/report
 import { watchCoverage } from '../study/coverage.js';
 
 const plan = {
+  studyStates: { where: { coveredAt: { not: null } }, select: { batchLessonId: true } },
   completions: { select: { batchLessonId: true, completedAt: true } },
   organizationMember: { select: { revokedAt: true, organization: { select: { disabledAt: true } } } },
   organizationGrant: { select: { releases: { select: { batchLessonId: true, releasesAt: true } } } },
@@ -16,10 +17,12 @@ const plan = {
     include: {
       version: { include: { resources: { orderBy: { position: 'asc' } } } },
       modules: {
+        where: { removedAt: null },
         orderBy: { module: { position: 'asc' } },
         include: {
           module: { select: { title: true } },
           lessons: {
+            where: { removedAt: null },
             orderBy: { lesson: { position: 'asc' } },
             include: { lesson: { select: { id: true, title: true, description: true, required: true, type: true, assetRef: true, durationSeconds: true } } },
           },
@@ -37,6 +40,9 @@ import { privateFilesUnavailable, type PrivateAsset } from '../study/private-fil
 
 function readPlan(enrollment: Delivery, now: Date) {
   const status = enrollmentStatus(enrollment, now);
+  const policy = enrollment.batch.restrictPrevious;
+  const covered = new Set(enrollment.studyStates.map(item => item.batchLessonId));
+  let previousCovered = true;
   const originalEnd = enrollment.batch.endsAt;
   const accessEnd = enrollmentEnd(enrollment);
   const evidence = new Map(enrollment.completions.map(item => [item.batchLessonId, item.completedAt]));
@@ -49,7 +55,8 @@ function readPlan(enrollment: Delivery, now: Date) {
   return enrollment.batch.modules.map(module => {
     const deadlineAt = module.deadlineAt.getTime() === originalEnd.getTime() && accessEnd > originalEnd
       ? accessEnd : module.deadlineAt;
-    const opened = status === 'ACTIVE' && module.releasesAt <= now && Boolean(predecessorCompletedAt);
+    const prerequisiteMet = policy === null ? Boolean(predecessorCompletedAt) : !policy || previousCovered;
+    const opened = status === 'ACTIVE' && module.releasesAt <= now && prerequisiteMet;
     const required = module.lessons.filter(item => item.lesson.required);
     const done = required.flatMap(item => {
       const completed = evidence.get(item.id);
@@ -61,24 +68,28 @@ function readPlan(enrollment: Delivery, now: Date) {
     const completedOnTime = candidate && candidate <= now && candidate <= deadlineAt ? candidate : undefined;
 
     const state = status === 'UPCOMING' || module.releasesAt > now ? 'UPCOMING'
-      : !predecessorCompletedAt ? 'LOCKED'
+      : !prerequisiteMet ? 'LOCKED'
       : completedOnTime ? 'COMPLETED_ON_TIME'
       : now > deadlineAt ? 'OVERDUE'
       : done.length ? 'IN_PROGRESS' : 'AVAILABLE';
     const reason = status !== 'ACTIVE' ? status
       : module.releasesAt > now ? 'RELEASE_NOT_REACHED'
-      : !predecessorCompletedAt ? 'PREREQUISITE_INCOMPLETE' : null;
+      : !prerequisiteMet ? 'PREREQUISITE_INCOMPLETE' : null;
     predecessorCompletedAt = completedOnTime;
 
     return {
-      id: module.id, title: module.module.title, releasesAt: module.releasesAt, deadlineAt,
+      id: module.id, title: module.titleOverride ?? module.module.title, releasesAt: module.releasesAt, deadlineAt,
       state, reason, completedOnTime: completedOnTime ?? null,
       requiredCount: required.length, doneCount: done.length,
       lessons: module.lessons.map(item => {
         const releasesAt = organizationReleases.get(item.id) ?? item.releasesAt;
+        const end = item.deadlineAt ?? deadlineAt;
+        const isCovered = covered.has(item.id) || evidence.has(item.id);
+        const open = opened && releasesAt <= now && (policy === null || now < end) && (!policy || previousCovered);
+        previousCovered &&= isCovered;
         return {
-          id: item.id, title: item.lesson.title, type: item.lesson.type, required: item.lesson.required, releasesAt,
-          open: opened && releasesAt <= now,
+          id: item.id, title: item.titleOverride ?? item.lesson.title, type: item.lesson.type, required: item.lesson.required, releasesAt,
+          deadlineAt: end, open, covered: isCovered, restrictPrevious: policy === true,
           completedAt: evidence.get(item.id) ?? null, awaitingProvider: deferred(item.lesson.type),
           description: item.lesson.description,
           assetRef: item.lesson.assetRef, durationSeconds: item.lesson.durationSeconds,
@@ -124,11 +135,11 @@ export async function learnerEnrollments(userId: string) {
     where: { userId }, orderBy: { grantedAt: 'desc' }, take: 100,
     include: {
       batch: { include: { version: { select: { courseId: true, title: true, number: true } } } },
-      _count: { select: { completions: true } },
+      _count: { select: { completions: { where: { lesson: { removedAt: null } } } } },
     },
   });
   const batches = await db.batchLesson.groupBy({
-    by: ['batchId'], where: { batchId: { in: rows.map(row => row.batchId) } }, _count: { _all: true },
+    by: ['batchId'], where: { removedAt: null, batchId: { in: rows.map(row => row.batchId) } }, _count: { _all: true },
   });
   const lessonCounts = new Map(batches.map(batch => [batch.batchId, batch._count._all]));
   return rows.map(row => ({
@@ -227,16 +238,16 @@ export async function dashboardStudy(userId: string, enrollmentId?: string) {
       const peers = { ...activeWindow, userId: { not: userId }, batchId: focus.batchId };
       const [peerCount, lessonCount] = await Promise.all([
         transaction.enrollment.count({ where: peers }),
-        transaction.batchLesson.count({ where: { batchId: focus.batchId } }),
+        transaction.batchLesson.count({ where: { batchId: focus.batchId, removedAt: null } }),
       ]);
       let benchmark = null;
       // Share only the aggregate, and only when there are enough peers to avoid singling out a classmate.
       if (peerCount >= 3 && lessonCount) {
         const [top] = await transaction.lessonCompletion.groupBy({
-          by: ['enrollmentId'], where: { batchId: focus.batchId, enrollment: peers },
+          by: ['enrollmentId'], where: { batchId: focus.batchId, enrollment: peers, lesson: { removedAt: null } },
           _count: { batchLessonId: true }, orderBy: { _count: { batchLessonId: 'desc' } }, take: 1,
         });
-        const own = await transaction.lessonCompletion.count({ where: { enrollmentId: focus.id } });
+        const own = await transaction.lessonCompletion.count({ where: { enrollmentId: focus.id, lesson: { removedAt: null } } });
         benchmark = Math.round(Math.max(own, top?._count.batchLessonId ?? 0) / lessonCount * 100);
       }
       comparison = { enrollmentId: focus.id, benchmark };

@@ -5,7 +5,7 @@ import type { BatchInput, DraftInput } from './validation.js';
 import { lockOrganization, organizationNotFound, requireOrganizationBatch, type OrganizationScope } from '../organizations/policy.js';
 
 export const outline = {
-  modules: { orderBy: { position: 'asc' }, include: { lessons: { orderBy: { position: 'asc' } } } },
+  modules: { where: { batchOnly: false }, orderBy: { position: 'asc' }, include: { lessons: { where: { batchOnly: false }, orderBy: { position: 'asc' } } } },
   resources: { orderBy: { position: 'asc' } },
 } as const satisfies Prisma.CourseVersionInclude;
 
@@ -46,15 +46,22 @@ export async function createVersion(courseId: string) {
 export async function saveDraft(id: string, input: DraftInput) {
   return db.$transaction(async transaction => {
     await transaction.$queryRaw`SELECT id FROM "CourseVersion" WHERE id = ${id}::uuid FOR UPDATE`;
-    const version = await transaction.courseVersion.findUnique({ where: { id } });
+    const version = await transaction.courseVersion.findUnique({ where: { id }, include: outline });
     if (!version) throw missing('Course version');
     if (version.publishedAt || version.revision !== input.revision) {
       throw conflict('This draft changed or was published. Reload it before editing.');
     }
+    const snapshot = (item: typeof version) => ({
+      title: item.title, description: item.description, modules: item.modules, resources: item.resources,
+    });
+    await transaction.courseContentRevision.upsert({
+      where: { versionId_revision: { versionId: id, revision: version.revision } },
+      create: { versionId: id, revision: version.revision, snapshot: snapshot(version), editedAt: null }, update: {},
+    });
     await transaction.lesson.deleteMany({ where: { module: { versionId: id } } });
     await transaction.courseModule.deleteMany({ where: { versionId: id } });
     await transaction.courseResource.deleteMany({ where: { versionId: id } });
-    return transaction.courseVersion.update({
+    const saved = await transaction.courseVersion.update({
       where: { id },
       data: {
         title: input.title, description: input.description, revision: { increment: 1 },
@@ -63,6 +70,10 @@ export async function saveDraft(id: string, input: DraftInput) {
       },
       include: outline,
     });
+    await transaction.courseContentRevision.create({ data: {
+      versionId: id, revision: saved.revision, snapshot: snapshot(saved),
+    } });
+    return saved;
   });
 }
 
@@ -120,12 +131,13 @@ export async function createBatch(input: BatchInput) {
       const overrides = new Map(schedule.lessons.map(lesson => [lesson.lessonId, lesson.releasesAt]));
       if (overrides.size !== schedule.lessons.length) throw invalid('Schedule each lesson at most once.');
       const lessons = module.lessons.map(lesson => {
+        const inheritsRelease = !overrides.has(lesson.id);
         const releasesAt = overrides.get(lesson.id) ?? schedule.releasesAt;
         overrides.delete(lesson.id);
         if (releasesAt < schedule.releasesAt || releasesAt >= schedule.deadlineAt) {
           throw invalid('Lesson releases must fall inside their module schedule.');
         }
-        return { lessonId: lesson.id, releasesAt };
+        return { lessonId: lesson.id, releasesAt, inheritsRelease };
       });
       if (overrides.size) throw invalid('A lesson does not belong to its scheduled module.');
       return { moduleId: module.id, releasesAt: schedule.releasesAt, deadlineAt: schedule.deadlineAt, lessons };
@@ -133,7 +145,7 @@ export async function createBatch(input: BatchInput) {
     const batch = await transaction.batch.create({
       data: {
         versionId: version.id, name: input.name, timezone: input.timezone,
-        startsAt: input.startsAt, endsAt: input.endsAt,
+        startsAt: input.startsAt, endsAt: input.endsAt, delivery: input.delivery,
       },
     });
     for (const { lessons, ...schedule } of modules) {
@@ -188,19 +200,19 @@ export async function grantEnrollment(batchId: string, learner: string, actorId:
   });
 }
 
-export async function updateBatchWindow(id: string, input: { name: string; startsAt: Date; endsAt: Date }) {
+export async function updateBatchWindow(id: string, input: import('zod').infer<typeof import('./validation.js').batchWindowInput>) {
   return db.$transaction(async tx => {
     await tx.$queryRaw`SELECT id FROM "Batch" WHERE id = ${id}::uuid FOR UPDATE`;
     const batch = await tx.batch.findUnique({ where: { id } });
     if (!batch) throw missing('Batch');
     const outside = { OR: [{ startsAt: { lt: input.startsAt } }, { endsAt: { gt: input.endsAt } }] };
-    const modules = await tx.batchModule.findMany({ where: { batchId: id }, include: {
-      lessons: { include: { organizationReleases: { select: { releasesAt: true } } } },
+    const modules = await tx.batchModule.findMany({ where: { batchId: id, removedAt: null }, include: {
+      lessons: { where: { removedAt: null }, include: { organizationReleases: { select: { releasesAt: true } } } },
     } });
     for (const module of modules) {
       const deadline = module.deadlineAt.getTime() === batch.endsAt.getTime() ? input.endsAt : module.deadlineAt;
       if (module.releasesAt < input.startsAt || deadline > input.endsAt || module.releasesAt >= deadline ||
-          module.lessons.some(lesson => lesson.releasesAt >= deadline || lesson.organizationReleases.some(release => release.releasesAt >= deadline))) {
+          module.lessons.some(lesson => lesson.releasesAt >= deadline || (lesson.deadlineAt && lesson.deadlineAt > deadline) || lesson.organizationReleases.some(release => release.releasesAt >= deadline))) {
         throw invalid('Keep all module and lesson schedules inside the batch dates.');
       }
     }
@@ -209,9 +221,9 @@ export async function updateBatchWindow(id: string, input: { name: string; start
       throw invalid('Keep scheduled lectures and events inside the batch dates.');
     }
     if (batch.endsAt.getTime() !== input.endsAt.getTime()) {
-      await tx.batchModule.updateMany({ where: { batchId: id, deadlineAt: batch.endsAt }, data: { deadlineAt: input.endsAt } });
+      await tx.batchModule.updateMany({ where: { batchId: id, removedAt: null, deadlineAt: batch.endsAt }, data: { deadlineAt: input.endsAt } });
     }
-    return tx.batch.update({ where: { id }, data: input });
+    return tx.batch.update({ where: { id }, data: { ...input, contentRevision: { increment: 1 } } });
   });
 }
 
@@ -221,12 +233,13 @@ export async function updateLessonRelease(batchId: string, lessonId: string, rel
     const lesson = await tx.batchLesson.findUnique({ where: { id_batchId: { id: lessonId, batchId } }, include: {
       batchModule: true, organizationReleases: { select: { releasesAt: true } },
     } });
-    if (!lesson) throw missing('Scheduled lesson');
-    if (releasesAt < lesson.batchModule.releasesAt || releasesAt >= lesson.batchModule.deadlineAt ||
+    if (!lesson || lesson.removedAt || lesson.batchModule.removedAt) throw missing('Scheduled lesson');
+    if (releasesAt < lesson.batchModule.releasesAt || releasesAt >= (lesson.deadlineAt ?? lesson.batchModule.deadlineAt) ||
         lesson.organizationReleases.some(release => release.releasesAt < releasesAt)) {
       throw invalid('Place the release inside its module and before any institution-specific release.');
     }
-    return tx.batchLesson.update({ where: { id: lesson.id }, data: { releasesAt } });
+    await tx.batch.update({ where: { id: batchId }, data: { contentRevision: { increment: 1 } } });
+    return tx.batchLesson.update({ where: { id: lesson.id }, data: { releasesAt, inheritsRelease: false } });
   });
 }
 

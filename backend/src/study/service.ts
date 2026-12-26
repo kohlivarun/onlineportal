@@ -14,7 +14,7 @@ function key(enrollmentId: string, batchLessonId: string) {
 
 function save(transaction: Prisma.TransactionClient, enrollmentId: string, batchLessonId: string, batchId: string,
   data: Partial<Pick<LessonStudy,
-    'note' | 'noteUpdatedAt' | 'revision' | 'firstOpenedAt' | 'lastOpenedAt' | 'playbackId' |
+    'note' | 'noteUpdatedAt' | 'coveredAt' | 'revision' | 'firstOpenedAt' | 'lastOpenedAt' | 'playbackId' |
     'playbackSequence' | 'lastSampleAt' | 'videoSecond' | 'segmentStartSecond'>>) {
   return transaction.lessonStudy.upsert({
     where: key(enrollmentId, batchLessonId),
@@ -52,6 +52,12 @@ export function updateStudy(userId: string, enrollmentId: string, lessonId: stri
       ...changes, ...(changes.note !== undefined && { noteUpdatedAt: new Date() }),
     });
     return { note: state.note, noteUpdatedAt: state.noteUpdatedAt, revision: state.revision };
+  }, true);
+}
+
+export function markCovered(userId: string, enrollmentId: string, lessonId: string) {
+  return withLearnerLesson(enrollmentId, lessonId, userId, async (transaction, lesson, batch) => {
+    if (!lesson.covered) await save(transaction, enrollmentId, lessonId, batch.id, { coveredAt: new Date() });
   }, true);
 }
 

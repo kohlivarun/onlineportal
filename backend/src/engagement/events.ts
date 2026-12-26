@@ -129,7 +129,7 @@ export async function learnerEvent(userId: string, enrollmentId: string, eventId
         AND: [{ OR: [{ kind: { not: 'ANNOUNCEMENT' } }, { startsAt: { lte: now } }] },
           { OR: audience(enrollmentId, organizationId) }],
       },
-      select: { ...eventFields, meetingUrl: true, batch: { select: { name: true, version: { select: { title: true } } } } },
+      select: { ...eventFields, publishedAt: true, meetingUrl: true, batch: { select: { name: true, version: { select: { title: true } } } } },
     });
     if (!event) throw missing();
     const { batch, ...details } = event;
@@ -188,20 +188,26 @@ export async function learnerNotifications(userId: string) {
       orderBy: [{ grantedAt: 'desc' }, { id: 'asc' }], take: 101,
     });
     const scoped = new Map(enrollments.slice(0, 100).map(row => [row.batchId, row]));
-    if (!scoped.size) return { announcements: [], truncated: false };
+    if (!scoped.size) return { announcements: [], events: [], truncated: false };
     const rows = await transaction.batchEvent.findMany({
-      where: { ...visible, kind: 'ANNOUNCEMENT', startsAt: { lte: now },
-        OR: [...scoped.values()].map(row => ({ batchId: row.batchId, OR: audience(row.id, activeOrganization(row)) })),
-      },
-      orderBy: [{ startsAt: 'desc' }, { id: 'desc' }], take: 101,
-      select: { ...eventFields, batchId: true, readers: {
+      where: { ...visible, AND: [
+        { OR: [{ kind: { not: 'ANNOUNCEMENT' } }, { startsAt: { lte: now } }] },
+        { OR: [...scoped.values()].map(row => ({ batchId: row.batchId, OR: audience(row.id, activeOrganization(row)) })) },
+      ] },
+      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }], take: 101,
+      select: { ...eventFields, publishedAt: true, batchId: true, readers: {
         where: { enrollmentId: { in: [...scoped.values()].map(row => row.id) } }, select: { readAt: true },
       } },
     });
-    return { announcements: rows.slice(0, 100).map(({ batchId, readers, ...event }) => {
+    const items = rows.slice(0, 100).map(({ batchId, readers, ...event }) => {
       const enrollment = scoped.get(batchId)!;
       return { ...event, enrollmentId: enrollment.id, courseTitle: enrollment.batch.version.title,
         batchName: enrollment.batch.name, readAt: readers[0]?.readAt ?? null };
-    }), truncated: enrollments.length > 100 || rows.length > 100 };
+    });
+    return {
+      announcements: items.filter(item => item.kind === 'ANNOUNCEMENT'),
+      events: items.filter(item => item.kind !== 'ANNOUNCEMENT'),
+      truncated: enrollments.length > 100 || rows.length > 100,
+    };
   }, { isolationLevel: 'RepeatableRead' });
 }
