@@ -1,3 +1,4 @@
+import { contentName, nameOverrides } from './content-names.js';
 import { db } from '../db.js';
 import { ApiError } from '../errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -12,7 +13,7 @@ const plan = {
   studyStates: { where: { coveredAt: { not: null } }, select: { batchLessonId: true } },
   completions: { select: { batchLessonId: true, completedAt: true } },
   organizationMember: { select: { revokedAt: true, organization: { select: { disabledAt: true } } } },
-  organizationGrant: { select: { releases: { select: { batchLessonId: true, releasesAt: true } } } },
+  organizationGrant: { select: { contentNames: true, releases: { select: { batchLessonId: true, releasesAt: true } } } },
   batch: {
     include: {
       version: { include: { resources: { orderBy: { position: 'asc' } } } },
@@ -41,6 +42,8 @@ import { privateFilesUnavailable, type PrivateAsset } from '../study/private-fil
 function readPlan(enrollment: Delivery, now: Date) {
   const status = enrollmentStatus(enrollment, now);
   const policy = enrollment.batch.restrictPrevious;
+  const names = nameOverrides(enrollment.organizationMember && !enrollment.organizationMember.revokedAt &&
+    !enrollment.organizationMember.organization.disabledAt ? enrollment.organizationGrant?.contentNames : undefined);
   const covered = new Set(enrollment.studyStates.map(item => item.batchLessonId));
   let previousCovered = true;
   const originalEnd = enrollment.batch.endsAt;
@@ -78,7 +81,7 @@ function readPlan(enrollment: Delivery, now: Date) {
     predecessorCompletedAt = completedOnTime;
 
     return {
-      id: module.id, title: module.titleOverride ?? module.module.title, releasesAt: module.releasesAt, deadlineAt,
+      id: module.id, title: contentName(names, module.id, module.titleOverride ?? module.module.title), releasesAt: module.releasesAt, deadlineAt,
       state, reason, completedOnTime: completedOnTime ?? null,
       requiredCount: required.length, doneCount: done.length,
       lessons: module.lessons.map(item => {
@@ -88,7 +91,7 @@ function readPlan(enrollment: Delivery, now: Date) {
         const open = opened && releasesAt <= now && (policy === null || now < end) && (!policy || previousCovered);
         previousCovered &&= isCovered;
         return {
-          id: item.id, title: item.titleOverride ?? item.lesson.title, type: item.lesson.type, required: item.lesson.required, releasesAt,
+          id: item.id, title: contentName(names, item.id, item.titleOverride ?? item.lesson.title), type: item.lesson.type, required: item.lesson.required, releasesAt,
           deadlineAt: end, open, covered: isCovered, restrictPrevious: policy === true,
           completedAt: evidence.get(item.id) ?? null, awaitingProvider: deferred(item.lesson.type),
           description: item.lesson.description,

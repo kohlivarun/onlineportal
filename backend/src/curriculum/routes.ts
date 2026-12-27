@@ -1,3 +1,4 @@
+import { renameContent, renameInput } from './content-names.js';
 import { sendPrivateFile } from '../study/private-files.js';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -101,6 +102,10 @@ export function curriculumRoutes() {
   router.post('/batches', sameOrigin, async (req, res) => {
     await requireStaff(req);
     res.status(201).json(await createBatch(batchInput.parse(req.body)));
+  });
+  router.put('/batches/:id/content-name', sameOrigin, async (req, res) => {
+    await requireStaff(req);
+    res.json(await renameContent(uuid.parse(req.params.id), renameInput.parse(req.body)));
   });
   router.get('/batches/:id/content', async (req, res) => {
     await requireStaff(req);

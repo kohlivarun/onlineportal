@@ -1,3 +1,4 @@
+import ContentNameEditor from './content-name-editor';
 import { useState } from 'react';
 import { useResource } from './use-resource';
 import { classroomApi, useAction } from './classroom-api';
@@ -312,6 +313,21 @@ function Roster({ path, refreshDashboard }) {
   </>}</State>;
 }
 
+function OrganizationContentNames({ path }) {
+  const endpoint = 'organizations' + path + '/content-names';
+  const resource = useResource(signal => classroomApi(endpoint, { signal }), [endpoint]);
+  return <section className="panel subsection admin-panel-spacing">
+    <h2>Section and lesson names</h2>
+    <p>Name changes apply to this institution’s learners in the selected batch.</p>
+    <State resource={resource}>{sections => sections.length ? sections.map(section =>
+      <div className="admin-content-entry admin-panel-spacing" key={section.id}>
+        <ContentNameEditor title={section.title} kind="section" id={section.id} endpoint={endpoint} />
+        {section.lessons.map(lesson => <ContentNameEditor key={lesson.id} title={lesson.title}
+          kind="lesson" id={lesson.id} endpoint={endpoint} />)}
+      </div>) : <Empty>No sections in this batch.</Empty>}</State>
+  </section>;
+}
+
 export function OrganizationConsole() {
   const list = useResource(signal => organization('', { signal }));
   const [selected, setSelected] = useState('');
@@ -347,6 +363,9 @@ export function OrganizationConsole() {
         {data.batches.map(({ batch, remaining }) => <option value={batch.id} key={batch.id}>{batch.version.title} · {batch.name} · {remaining} seats left</option>)}
       </select></label>
     </section> : <Empty>No batches have been assigned to this institution.</Empty>)}</State>
-    {selected && batchId && <Roster key={selected + batchId} path={'/' + selected + '/batches/' + batchId} refreshDashboard={dashboard.reload} />}
+    {selected && batchId && <>
+      <OrganizationContentNames key={selected + batchId} path={'/' + selected + '/batches/' + batchId} />
+      <Roster key={selected + batchId} path={'/' + selected + '/batches/' + batchId} refreshDashboard={dashboard.reload} />
+    </>}
   </>;
 }

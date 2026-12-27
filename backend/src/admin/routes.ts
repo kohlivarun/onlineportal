@@ -1,3 +1,4 @@
+import { activityDays, runningBatches, runningBatchDetails, studentBatchDetails } from './running-batches.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db.js';
@@ -15,6 +16,22 @@ const day = 86_400_000;
 export function platformAdminRoutes() {
   const router = Router();
   router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+
+  router.get('/running-batches', async (req, res) => {
+    await requireStaff(req);
+    res.json({ batches: await runningBatches(), activityDays });
+  });
+
+  router.get('/running-batches/:id', async (req, res) => {
+    await requireStaff(req);
+    const page = z.coerce.number().int().min(1).max(1_000_000).default(1).parse(req.query.page);
+    res.json(await runningBatchDetails(z.uuid().parse(req.params.id), page));
+  });
+
+  router.get('/running-batches/:id/students/:enrollmentId', async (req, res) => {
+    await requireStaff(req);
+    res.json(await studentBatchDetails(z.uuid().parse(req.params.id), z.uuid().parse(req.params.enrollmentId)));
+  });
 
   router.get('/overview', async (req, res) => {
     await requireStaff(req);

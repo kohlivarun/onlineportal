@@ -1,3 +1,4 @@
+import ContentNameEditor from './content-name-editor';
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { classroomApi, useAction } from './classroom-api';
@@ -63,11 +64,12 @@ function toDraft(batch) {
 function ContentEditor({ batch, reload, saved }) {
   const action = useAction();
   const [sections, setSections] = useState(() => toDraft(batch));
+  const nameEndpoint = 'admin/curriculum/batches/' + batch.id + '/content-name';
   const [restricted, setRestricted] = useState(batch.restrictPrevious);
   const update = (key, patch) => setSections(current => current.map(section => section.key === key ? { ...section, ...patch } : section));
   return <>
     <Header title="Manage Content" subtitle={batch.version.title + ' · Version ' + batch.version.number + ' · ' + batch.name} />
-    <p className="admin-editor-note">This batch inherits its content from the assigned course version. <a href={adminHref('content') + '&version=' + encodeURIComponent(batch.versionId)}>Edit course content or view version history</a>.</p>
+    <p className="admin-editor-note">This batch inherits its content from the assigned course version. <a href={adminHref('content') + '&version=' + encodeURIComponent(batch.versionId)}>Edit sections and lessons or view version history</a>.</p>
     {saved && <p role="status">Batch content saved.</p>}
     <form className="stack" onSubmit={event => {
       event.preventDefault();
@@ -91,13 +93,13 @@ function ContentEditor({ batch, reload, saved }) {
           <label><input type="radio" name="restriction" checked={restricted === true} onChange={() => setRestricted(true)} /> Yes</label>
           <label><input type="radio" name="restriction" checked={restricted === false} onChange={() => setRestricted(false)} /> No</label>
         </div>
-        <p>{restricted === null ? 'This batch uses the original module progression rules. Select Yes or No before saving.'
+        <p>{restricted === null ? 'This batch uses the original section progression rules. Select Yes or No before saving.'
           : 'Release and end dates apply in both modes. With Yes, students mark each item as covered to unlock the next.'}</p>
       </fieldset>
-      <h2>Section and content dates</h2>
+      <h2>Section and lesson dates</h2>
       {!sections.length && <Empty>No sections are scheduled for this batch.</Empty>}
       {sections.map(section => <section className="panel admin-panel-spacing" key={section.key}>
-        <h3>{section.title}</h3>
+        <ContentNameEditor title={section.title} kind="section" id={section.id} endpoint={nameEndpoint} />
         <div className="admin-toolbar">
           <label>Section start (UTC)<input type="datetime-local" required value={localDate(section.releasesAt)}
             onChange={event => update(section.key, { releasesAt: event.target.value })} /></label>
@@ -107,12 +109,12 @@ function ContentEditor({ batch, reload, saved }) {
         {section.lessons.map(item => {
           const updateItem = patch => update(section.key, { lessons: section.lessons.map(lesson => lesson.key === item.key ? { ...lesson, ...patch } : lesson) });
           return <div className="admin-content-entry admin-panel-spacing" key={item.key}>
-            <h4>{item.content.title}</h4>
+            <ContentNameEditor title={item.content.title} kind="lesson" id={item.id} endpoint={nameEndpoint} />
             <span className="admin-pill">{item.content.type.toLowerCase().replaceAll('_', ' ')}</span>
             <div className="admin-toolbar">
-              <label>Content start override (UTC)<input type="datetime-local" value={localDate(item.releasesAt)}
+              <label>Lesson start override (UTC)<input type="datetime-local" value={localDate(item.releasesAt)}
                 onChange={event => updateItem({ releasesAt: event.target.value })} /></label>
-              <label>Content end override (UTC)<input type="datetime-local" value={localDate(item.deadlineAt)}
+              <label>Lesson end override (UTC)<input type="datetime-local" value={localDate(item.deadlineAt)}
                 onChange={event => updateItem({ deadlineAt: event.target.value })} /></label>
             </div>
             <small>Leave either override blank to inherit the section date.</small>

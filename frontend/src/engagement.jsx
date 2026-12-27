@@ -196,9 +196,13 @@ export default function LearnerCalendar() {
   </>;
 }
 
-export function BatchEvents({ id, defaultKind = 'WEBINAR' }) {
+export function BatchEvents({ defaultKind = 'WEBINAR' }) {
+  const [page, setPage] = useState(1);
+  const [id, setBatch] = useState('');
+  const batches = useResource(signal => classroomApi('admin/curriculum/batches', { signal }));
+  const batch = batches.data?.find(item => item.id === id);
   const path = 'admin/engagement/batches/' + id + '/events';
-  const resource = useResource(signal => classroomApi(path, { signal }), [id]);
+  const resource = useResource(signal => classroomApi('admin/engagement/notifications?' + new URLSearchParams({ page }), { signal }), [page]);
   const action = useAction();
   const dialog = useRef(null);
   const [kind, setKind] = useState(defaultKind);
@@ -206,7 +210,7 @@ export function BatchEvents({ id, defaultKind = 'WEBINAR' }) {
   const [target, setTarget] = useState('');
   const [learners, setLearners] = useState([]);
   const [audienceSearch, setAudienceSearch] = useState('');
-  const recipients = useResource(signal => kind === 'ANNOUNCEMENT' && audience !== 'batch' ?
+  const recipients = useResource(signal => id && kind === 'ANNOUNCEMENT' && audience !== 'batch' ?
     classroomApi('admin/engagement/batches/' + id + '/audience?' + new URLSearchParams({ q: audienceSearch }), { signal }) :
     Promise.resolve(null), [id, kind, audience, audienceSearch]);
   function submit(event) {
@@ -225,13 +229,14 @@ export function BatchEvents({ id, defaultKind = 'WEBINAR' }) {
       form.reset();
       setTarget('');
       setLearners([]);
-      resource.reload();
+      if (page === 1) resource.reload();
+      else setPage(1);
     });
   }
   function remove(item) {
     if (!window.confirm('Delete “' + item.title + '” from Classroom notifications and calendars?')) return;
     action.run(async () => {
-      await classroomApi(path + '/' + item.id + '/cancel', { method: 'POST' });
+      await classroomApi('admin/engagement/batches/' + item.batch.id + '/events/' + item.id + '/cancel', { method: 'POST' });
       resource.reload();
     });
   }
@@ -241,29 +246,35 @@ export function BatchEvents({ id, defaultKind = 'WEBINAR' }) {
   };
   return <section className="panel subsection">
     <div className="admin-section-heading">
-      <h2>Batch events and announcements</h2>
+      <h2>Announcements and events</h2>
       <button type="button" className="button primary" onClick={create} disabled={resource.pending || Boolean(resource.error)}>Create Notification</button>
     </div>
     {action.error && <p role="alert">{action.error}</p>}
     <State resource={resource}>{data => <>
-      <p>Batch dates in UTC · {dateTime(data.startsAt, 'UTC')} – {dateTime(data.endsAt, 'UTC')}</p>
-      <DataTable rows={data.events.map((item, index) => ({ ...item, number: index + 1 }))} columns={[
+      <DataTable rows={data.events.map((item, index) => ({ ...item, number: (page - 1) * 50 + index + 1 }))} columns={[
         ['S.No', 'number'],
         ['Notification', item => <details><summary>{item.title}</summary>
           <p className="calendar-description">{item.description}</p>
           {item.kind === 'ANNOUNCEMENT' && <small>Audience · {item.recipients?.map(({ enrollment }) => enrollment.user.displayName).join(', ') || item.targetEnrollment?.user.displayName ||
             item.targetOrganization?.organization.name || 'Everyone in this batch'}</small>}
         </details>],
-        ['Date and time', item => dateTime(item.publishedAt ?? item.createdAt, data.timezone)],
+        ['Course', item => item.batch.version.title],
+        ['Batches', item => item.batch.name],
+        ['Date and time', item => dateTime(item.publishedAt ?? item.createdAt, item.batch.timezone)],
         ['Type', item => item.kind === 'ANNOUNCEMENT' ? 'Announcement' : 'Event'],
-        ['Start date/time', item => item.kind === 'ANNOUNCEMENT' ? '' : dateTime(item.startsAt, data.timezone)],
-        ['End date/time', item => item.kind === 'ANNOUNCEMENT' ? '' : dateTime(item.endsAt, data.timezone)],
+        ['Start date/time', item => item.kind === 'ANNOUNCEMENT' ? '' : dateTime(item.startsAt, item.batch.timezone)],
+        ['End date/time', item => item.kind === 'ANNOUNCEMENT' ? '' : dateTime(item.endsAt, item.batch.timezone)],
         ['Status', item => <span className="admin-pill" data-tone={item.publishedAt && !item.canceledAt ? 'positive' : undefined}>
           {item.canceledAt ? 'Canceled' : item.publishedAt ? 'Published' : 'Draft'}</span>],
         ['Actions', item => <button className="button secondary" disabled={action.busy}
           onClick={() => remove(item)}>Delete</button>],
-      ]} empty="No announcements or events in this batch." />
-      <div className="notification-table-footer">
+      ]} empty="No announcements or events on this page." />
+      <div className="admin-section-heading subsection">
+        <nav className="row" aria-label="Notification pages">
+          <button type="button" className="button secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+          <span>Page {page}</span>
+          <button type="button" className="button secondary" disabled={!data.hasNext} onClick={() => setPage(page + 1)}>Next</button>
+        </nav>
         <button type="button" className="button primary" onClick={create}>Create Notification</button>
       </div>
       <dialog ref={dialog} className="panel notification-compose" aria-labelledby="notification-compose-title">
@@ -273,6 +284,16 @@ export function BatchEvents({ id, defaultKind = 'WEBINAR' }) {
         {action.error && <p role="alert">{action.error}</p>}
         {kind !== 'ANNOUNCEMENT' && <p>This event will appear in the batch’s Classroom calendar.</p>}
       <form className="stacked-form" onSubmit={submit}>
+        <State resource={batches}>{rows => <label>Batch<select aria-label="Batch" required value={id} onChange={event => {
+          setBatch(event.target.value);
+          setTarget('');
+          setLearners([]);
+          setAudienceSearch('');
+        }}>
+          <option value="">Choose a batch</option>
+          {rows.map(row => <option key={row.id} value={row.id}>{row.version.title} · {row.name}</option>)}
+        </select></label>}</State>
+        {batch && <small>Batch dates in UTC · {dateTime(batch.startsAt, 'UTC')} – {dateTime(batch.endsAt, 'UTC')}</small>}
         <label>Event type <select value={kind} onChange={event => setKind(event.target.value)}>
           {Object.entries(eventTypes).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
         </select></label>
@@ -321,9 +342,8 @@ export function BatchEvents({ id, defaultKind = 'WEBINAR' }) {
             </>}</State>
           </>}
         </>}
-        <button className="button primary" disabled={action.busy || kind === 'ANNOUNCEMENT' && (audience === 'learner' ? !learners.length : audience === 'institution' && !target)}>{kind === 'ANNOUNCEMENT' ? 'Create announcement' : 'Create event'}</button>
+        <button className="button primary" disabled={action.busy || !id || kind === 'ANNOUNCEMENT' && (audience === 'learner' ? !learners.length : audience === 'institution' && !target)}>{kind === 'ANNOUNCEMENT' ? 'Create announcement' : 'Create event'}</button>
       </form></dialog>
-      {data.truncated && <p>Showing the latest 100 events.</p>}
     </>}</State>
   </section>;
 }

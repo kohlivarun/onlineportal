@@ -438,6 +438,7 @@ model OrganizationMember {
 }
 
 model OrganizationBatch {
+  contentNames Json @default("{}")
   organizationId String                      @db.Uuid
   batchId        String                      @db.Uuid
   quota          Int

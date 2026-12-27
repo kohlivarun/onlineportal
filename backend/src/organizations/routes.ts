@@ -1,3 +1,4 @@
+import { organizationContentNames, renameContent, renameInput } from '../curriculum/content-names.js';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { requireSession, requireStaff, sameOrigin } from '../auth/access.js';
@@ -91,6 +92,15 @@ export function organizationRoutes() {
   router.get('/:organizationId/batches/:batchId', async (req, res) => {
     const session = await requireOrganizationAdmin(req);
     res.json(await organizationRoster(scope(req), session.userId, rosterQuery.parse(req.query)));
+  });
+  router.get('/:organizationId/batches/:batchId/content-names', async (req, res) => {
+    const session = await requireOrganizationAdmin(req);
+    res.json(await organizationContentNames(scope(req), session.userId));
+  });
+  router.put('/:organizationId/batches/:batchId/content-names', sameOrigin, async (req, res) => {
+    const session = await requireOrganizationAdmin(req);
+    const target = scope(req);
+    res.json(await renameContent(target.batchId, renameInput.parse(req.body), { scope: target, actor: session.userId }));
   });
   router.get('/:organizationId/batches/:batchId/activity', async (req, res) => {
     const session = await requireOrganizationAdmin(req);

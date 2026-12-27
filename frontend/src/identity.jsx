@@ -1,5 +1,5 @@
+import RunningBatchDetails from './admin-running-batches';
 import { useState } from 'react';
-import { BookOpen, CalendarDays, ChartNoAxesColumnIncreasing } from 'lucide-react';
 import { useResource } from './use-resource';
 import { Header, State } from './ui';
 
@@ -14,7 +14,7 @@ import BatchProgressPage from './batch-progress';
 import RevisionNotebook from './revision-notebook';
 import LearnerAssessments from './learner-assessments';
 import { OrganizationConsole, OrganizationSettings } from './organization-console';
-import Workspace, { ClassroomBrand } from './workspace';
+import Workspace from './workspace';
 import AdminProgress from './admin-progress';
 import { AdminDashboard, AdminLectureCalendar, AdminNotifications, AdminUsers } from './admin-workspace';
 
@@ -79,10 +79,22 @@ function SignIn() {
   }
 
   return <>
-    <Header title={titles[mode]} />
+    <Header title={mode === 'login' ? 'Welcome back' : titles[mode]}
+      subtitle={mode === 'login' ? 'Sign in to continue learning.' : undefined} />
     {message && <p role="status">{message}</p>}
     {error && <p className="error-text" role="alert">{error}</p>}
-    {!message && (mode === 'staff-code' || options.data?.local) && <form className="stack" onSubmit={submit}>
+    {mode !== 'staff-code' && (options.pending || options.error) && <State resource={options}>{() => null}</State>}
+    {mode === 'login' && (options.data?.oneauth || options.data?.google) && <div className="classroom-provider-options">
+      {options.data.oneauth && <form method="post" action="/api/v1/auth/oauth/oneauth">
+        <button className="button classroom-provider classroom-provider-cb"><span aria-hidden="true">CB</span> Continue with Coding Blocks</button>
+      </form>}
+      {options.data.google && <form method="post" action="/api/v1/auth/oauth/google">
+        <button className="button classroom-provider classroom-provider-google"><span aria-hidden="true">G</span> Continue with Google</button>
+      </form>}
+      {options.data.google && options.data.oneauth && !options.data.local &&
+        <p className="classroom-sign-in-note">First time using Google here? Sign in with Coding Blocks, then link Google in Account settings.</p>}
+    </div>}
+    {!message && (mode === 'staff-code' || options.data?.local) && <form className="stack classroom-email-form" onSubmit={submit}>
       {email && <label>Email<input name="email" type="email" autoComplete="username" maxLength="254" required /></label>}
       {mode === 'verify' && <label>Name<input name="displayName" autoComplete="name" maxLength="100" required /></label>}
       {password && <label>Password<input name="password" type="password" maxLength="128"
@@ -97,17 +109,9 @@ function SignIn() {
         {sendsMail ? 'Send email' : titles[mode]}
       </button>
     </form>}
-    {mode === 'login' ? <div className="stack subsection">
-      <div className="row">
-        {options.data?.oneauth && <form method="post" action="/api/v1/auth/oauth/oneauth"><button className="button secondary">Continue with Coding Blocks</button></form>}
-        {options.data?.google && <form method="post" action="/api/v1/auth/oauth/google"><button className="button secondary">Continue with Google</button></form>}
-      </div>
-      {options.data?.google && options.data.oneauth && !options.data.local &&
-        <p>Using Google for the first time? Continue with Coding Blocks, then link Google in Account settings.</p>}
-      {options.data?.local && <>
-        <a href="/sign-in?mode=register">Create an account</a>
-        <a href="/sign-in?mode=reset">Forgot your password?</a>
-      </>}
+    {mode === 'login' ? options.data?.local && <div className="classroom-account-links">
+      <a href="/sign-in?mode=register">Create an account</a>
+      <a href="/sign-in?mode=reset">Forgot your password?</a>
     </div> : <p><a href="/sign-in">Back to sign-in</a></p>}
   </>;
 }
@@ -199,6 +203,7 @@ function SignedInWorkspace({ path }) {
     if (adminTab === 'courses' || adminTab === 'batches') adminPage = <AdminBatches />;
     else if (['content', 'tests', 'assignments'].includes(adminTab)) adminPage = <CurriculumAdmin key={adminTab} view={adminTab} />;
     else if (adminTab === 'batch-progress' || adminTab === 'student-progress') adminPage = <AdminProgress key={adminTab} student={adminTab === 'student-progress'} />;
+    else if (adminTab === 'running-batch') adminPage = <RunningBatchDetails />;
     else if (adminTab === 'notifications') adminPage = <AdminNotifications />;
     else if (adminTab === 'lectures') adminPage = <LectureConsole master />;
     else if (adminTab === 'calendar') adminPage = <AdminLectureCalendar />;
@@ -221,18 +226,22 @@ export default function IdentityApp({ path }) {
   if (path !== '/sign-in') return <SignedInWorkspace path={path} />;
   return <main className="workspace-sign-in">
     <section className="sign-in-intro" aria-label="About Classroom">
-      <ClassroomBrand />
+      <img className="sign-in-classroom-photo" src="/cb-brand/images/classroom-sign-in.jpg" width="1024" height="1280"
+        alt="Students working together on laptops in a coding classroom" fetchPriority="high" />
       <div className="sign-in-intro-content">
-        <p className="sign-in-intro-title">Your Classroom, wherever you learn.</p>
-        <ul>
-          <li><BookOpen size={19} aria-hidden="true" /> Pick up lessons where you left off</li>
-          <li><CalendarDays size={19} aria-hidden="true" /> See upcoming classes and deadlines</li>
-          <li><ChartNoAxesColumnIncreasing size={19} aria-hidden="true" /> Follow progress across your courses</li>
-        </ul>
+        <p className="sign-in-intro-title">Back to building.</p>
+        <p className="sign-in-intro-description">Pick up your lessons, practice problems, and projects in Classroom.</p>
       </div>
     </section>
     <section className="sign-in-form-panel" aria-label="Classroom sign-in">
-      <div className="sign-in-form-body"><SignIn /></div>
+      <div className="sign-in-form-body">
+        <a href="/" className="classroom-sign-in-brand" aria-label="Coding Blocks Classroom home">
+          <span className="classroom-sign-in-mark" aria-hidden="true">CB</span>
+          <span>Coding Blocks<strong>Classroom</strong></span>
+        </a>
+        <SignIn />
+        <p className="classroom-sign-in-note classroom-sign-in-support">Need help signing in? <a href="mailto:support@codingblocks.com">Contact support</a></p>
+      </div>
     </section>
   </main>;
 }

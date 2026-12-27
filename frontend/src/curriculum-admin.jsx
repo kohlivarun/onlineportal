@@ -1,5 +1,6 @@
+import { Pencil } from 'lucide-react';
 import CourseContentHistory, { ContentOutline } from './course-content-history';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useResource } from './use-resource';
 import { Empty, Header, State } from './ui';
 import { classroomApi, useAction } from './classroom-api';
@@ -28,9 +29,19 @@ function OrderButtons({ list, index, update }) {
   </div>;
 }
 
+function DraftName({ label, title, onChange }) {
+  const field = useRef(null);
+  return <div className="row">
+    <label>{label}<input ref={field} required maxLength={180} value={title}
+      onChange={event => onChange(event.target.value)} /></label>
+    <button type="button" className="button secondary content-name-edit" aria-label={'Edit ' + label.toLowerCase()}
+      onClick={() => { field.current?.focus(); field.current?.select(); }}><Pencil size={15} aria-hidden="true" /></button>
+  </div>;
+}
+
 export function LessonEditor({ lesson, index, update, view }) {
   return <>
-    <label>Lesson {index + 1} title<input required maxLength="180" value={lesson.title} onChange={event => update({ title: event.target.value })} /></label>
+    <DraftName label={'Lesson ' + (index + 1) + ' title'} title={lesson.title} onChange={title => update({ title })} />
     {view && <p className="admin-pill">{lesson.type === 'MCQ' ? 'MCQ quiz' : lesson.type === 'CODING_QUESTION'
       ? view === 'tests' ? 'Coding round' : 'Coding assignment' : name(lesson.type)}</p>}
     {!view && <label>Type<select value={lesson.type} onChange={event => update({
@@ -93,16 +104,15 @@ function Draft({ version, reload, view }) {
   return <form className="stack curriculum-editor" onSubmit={submit}>
     {view === 'content' && <div className="admin-content-entry admin-panel-spacing">
       <div className="admin-section-heading"><h3>Edit course content</h3><span className="admin-pill">Draft</span></div>
-      <p>Add a module, or open an existing module to add its lessons.</p>
+      <p>Add sections and organize lessons within each section.</p>
       <div className="admin-editor-actions">
-        <button type="button" className="button primary" onClick={addModule}>Add module</button>
-        <button type="button" className="button secondary" onClick={addResource}>Add resource</button>
-        {draft.modules.length > 0 && <label>Jump to a module<select value="" onChange={event => {
+        <button type="button" className="button primary" onClick={addModule}>Add section</button>
+        {draft.modules.length > 0 && <label>Jump to a section<select value="" onChange={event => {
           const target = document.getElementById(event.target.value);
           target?.focus();
-        }}><option value="">Choose a module</option>
+        }}><option value="">Choose a section</option>
           {draft.modules.map((module, index) => <option key={module.key} value={'module-' + module.key}>
-            {module.title || 'Module ' + (index + 1)}</option>)}</select></label>}
+            {module.title || 'Section ' + (index + 1)}</option>)}</select></label>}
       </div>
     </div>}
     <label>Course title<input required maxLength="180" value={draft.title} onChange={event => setDraft({ ...draft, title: event.target.value })} /></label>
@@ -110,8 +120,8 @@ function Draft({ version, reload, view }) {
     {draft.modules.map((module, index) => {
       const update = patch => setModules(editItem(draft.modules, index, patch));
       return <fieldset className="stack" key={module.key} id={'module-' + module.key} tabIndex={-1}>
-        <legend>Module {index + 1}</legend>
-        <label>Title<input required maxLength="180" value={module.title} onChange={event => update({ title: event.target.value })} /></label>
+        <legend>Section {index + 1}</legend>
+        <DraftName label="Section title" title={module.title} onChange={title => update({ title })} />
         <OrderButtons list={draft.modules} index={index} update={setModules} />
         {module.lessons.map((lesson, at) => {
           if (assessmentView && !lesson.visible) return null;
@@ -127,8 +137,11 @@ function Draft({ version, reload, view }) {
           }] })}>{label}</button>)}</div>
       </fieldset>;
     })}
-    {view !== 'content' && <button type="button" className="button secondary" onClick={addModule}>Add module</button>}
-    {!assessmentView && draft.resources.map((resource, index) => {
+    {view !== 'content' && <button type="button" className="button secondary" onClick={addModule}>Add section</button>}
+    {!assessmentView && <details className="admin-content-entry">
+      <summary>Supplementary course resources</summary>
+      <p>Optional files and links shared across the course. Add scheduled learning material as a lesson in a section.</p>
+    {draft.resources.map((resource, index) => {
       const update = patch => setResources(editItem(draft.resources, index, patch));
       return <fieldset key={resource.key} className="stack">
         <legend>Resource {index + 1}</legend>
@@ -139,7 +152,8 @@ function Draft({ version, reload, view }) {
         <OrderButtons list={draft.resources} index={index} update={setResources} />
       </fieldset>;
     })}
-    {!assessmentView && view !== 'content' && <button type="button" className="button secondary" onClick={addResource}>Add resource</button>}
+      <button type="button" className="button secondary" onClick={addResource}>Add supplementary resource</button>
+    </details>}
     {action.error && <p role="alert" className="error-text">{action.error}</p>}
     <div className="row">
       <button className="button secondary" value="save" disabled={action.busy}>Save draft</button>
@@ -176,8 +190,8 @@ function BatchForm({ version, onCreate }) {
     <label>Batch end (UTC)<input type="datetime-local" name="endsAt" required /></label>
     {version.modules.map(module => <fieldset key={module.id} className="stack">
       <legend>{module.title}</legend>
-      <label>Module release (UTC)<input type="datetime-local" name={module.id + '-release'} required /></label>
-      <label>Module deadline (UTC)<input type="datetime-local" name={module.id + '-deadline'} required /></label>
+      <label>Section start (UTC)<input type="datetime-local" name={module.id + '-release'} required /></label>
+      <label>Section end (UTC)<input type="datetime-local" name={module.id + '-deadline'} required /></label>
       <details><summary>Individual lesson releases</summary>{module.lessons.map(lesson => <label key={lesson.id}>{lesson.title} (UTC)
         <input type="datetime-local" name={lesson.id} /></label>)}</details>
     </fieldset>)}
@@ -186,10 +200,12 @@ function BatchForm({ version, onCreate }) {
   </form>;
 }
 
-export function LearnerProgress({ enrollmentId }) {
+export function LearnerProgress({ enrollmentId, showSummary = false }) {
   const data = useResource(signal => request('enrollments/' + enrollmentId + '/progress', { signal }), [enrollmentId]);
   const action = useAction();
   return <State resource={data}>{progress => <>
+    {showSummary && <p>{progress.modules.reduce((sum, section) => sum + section.doneCount, 0)} of {
+      progress.modules.reduce((sum, section) => sum + section.requiredCount, 0)} required lessons completed</p>}
     {progress.modules.map(module => <section key={module.id} className="subsection">
       <h4>{module.title}</h4>
       <p>{name(module.state)} · {module.doneCount}/{module.requiredCount} required</p>
@@ -284,7 +300,7 @@ function BatchSchedule({ id, refreshBatches }) {
 const curriculumViews = {
   courses: ['Courses', 'Create courses, manage versions, and publish curriculum.'],
   batches: ['Batches', 'Schedule delivery, adjust release dates, and manage learner access.'],
-  content: ['Course content', 'Organize modules, videos, notes, PDFs, and shared resources.'],
+  content: ['Course content', 'Organize sections and lessons. Lessons can be videos, PDFs, notes, quizzes, coding problems, or assignments.'],
   tests: ['Tests & quizzes', 'Author timed MCQ quizzes and coding rounds in a course draft.'],
   assignments: ['Assignments', 'Author untimed coding, web, and data science assignments in a course draft.'],
 };

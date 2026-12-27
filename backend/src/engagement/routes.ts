@@ -4,7 +4,7 @@ import { requireSession, requireStaff, sameOrigin } from '../auth/access.js';
 import { BatchEventKind } from '../generated/prisma/client.js';
 import { learnerCalendar } from './calendar.js';
 import { learningActivity } from './activity.js';
-import { changeEventStatus, createEvent, eventAudience, learnerAnnouncements, learnerEvent, learnerNotifications, readAnnouncement, staffEvents } from './events.js';
+import { changeEventStatus, createEvent, eventAudience, learnerAnnouncements, learnerEvent, learnerNotifications, readAnnouncement, staffEvents, staffNotifications } from './events.js';
 
 const id = z.uuid();
 const instant = z.iso.datetime({ offset: true }).transform(value => new Date(value));
@@ -66,6 +66,11 @@ export function engagementRoutes() {
 export function engagementAdminRoutes() {
   const router = privateRouter();
   const events = '/batches/:batchId/events';
+  router.get('/notifications', async (req, res) => {
+    await requireStaff(req);
+    const page = z.coerce.number().int().min(1).max(1_000_000).default(1).parse(req.query.page);
+    res.json(await staffNotifications(page));
+  });
   router.get('/batches/:batchId/audience', async (req, res) => {
     await requireStaff(req);
     const { q } = z.object({ q: z.string().trim().max(120).default('') }).strict().parse(req.query);

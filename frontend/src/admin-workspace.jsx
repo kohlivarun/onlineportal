@@ -1,3 +1,4 @@
+import { RunningBatches } from './admin-running-batches';
 import { ArrowRight, Bell, BookOpen, CalendarDays, ChartNoAxesColumnIncreasing, GraduationCap, Layers3, Users } from 'lucide-react';
 import { adminHref } from './admin-navigation';
 import { useState } from 'react';
@@ -26,6 +27,7 @@ export function AdminDashboard() {
         ['Learners', data.students, Users], ['Courses', data.courses, BookOpen], ['Active batches', data.activeBatches, Layers3],
         ['Active enrollments', data.activeEnrollments, GraduationCap], ['Learner sign-ins · 14 days', data.engagement, ChartNoAxesColumnIncreasing],
       ].map(([label, value, Icon]) => <div className="panel" key={label}><dt><span className="admin-metric-icon"><Icon size={18} aria-hidden="true" /></span>{label}</dt><dd>{value.toLocaleString()}</dd></div>)}</dl>
+      <RunningBatches />
       <section className="panel subsection"><h2>Daily learner sign-ins</h2>
         <ol className="admin-activity">{data.activity.map(row => <li key={row.day}>
           <time dateTime={row.day}>{row.day.slice(5)}</time>
@@ -52,12 +54,8 @@ function BatchSelect({ rows, value, onChange, all = false }) {
 }
 
 export function AdminNotifications() {
-  const batches = useResource(signal => classroomApi('admin/curriculum/batches', { signal }));
-  const [selected, setBatch] = useState('');
-  const batch = selected || batches.data?.[0]?.id || '';
-  return <><Header title="Notifications" subtitle="Publish announcements to a batch, an organization, or an individual learner." />
-    <State resource={batches}>{rows => rows.length ? <BatchSelect rows={rows} value={batch} onChange={setBatch} /> : <p>No batches are available.</p>}</State>
-    {batch && <BatchEvents id={batch} key={batch} defaultKind="ANNOUNCEMENT" />}
+  return <><Header title="Notifications" subtitle="View announcements and events across all courses and batches." />
+    <BatchEvents defaultKind="ANNOUNCEMENT" />
   </>;
 }
 

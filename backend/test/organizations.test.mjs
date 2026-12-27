@@ -126,6 +126,18 @@ test('tenant-scoped seats, enrollment, reporting and release overrides', async t
   assert.equal(await db.enrollmentEvent.count({ where: { enrollmentId: a.id } }), 1);
   const b = await write(scopedB + '/enrollments', 200, adminB, { learnerId: learnerB.id });
   const regular = await write(curriculum + '/batches/' + batch.id + '/enrollments', 200, platformAdmin, { learner: direct.id });
+  const [section] = await call(scopedA + '/content-names', 200, { actor: adminA });
+  const rename = { kind: 'lesson', id: section.lessons[0].id, title: 'Institution-specific lesson' };
+  await write(scopedB + '/content-names', 404, adminA, rename, 'PUT');
+  await write(curriculum + '/batches/' + batch.id + '/content-name', 403, adminA, rename, 'PUT');
+  await write(curriculum + '/batches/' + batch.id + '/content-name', 200, platformAdmin,
+    { kind: 'section', id: section.id, title: 'Batch section name' }, 'PUT');
+  await write(scopedA + '/content-names', 200, adminA, rename, 'PUT');
+  const outline = (actor, enrollment) => call('/api/v1/learning/enrollments/' + enrollment.id, 200, { actor });
+  assert.equal((await outline(winner, a)).modules[0].lessons[0].title, rename.title);
+  assert.equal((await outline(learnerB, b)).modules[0].lessons[0].title, section.lessons[0].title);
+  assert.equal((await outline(direct, regular)).modules[0].title, 'Batch section name');
+
   const roster = await call(scopedA, 200, { actor: adminA });
   assert.deepEqual(roster.enrollments.map(item => item.userId), [winner.id]);
   assert.deepEqual(roster.eligible.map(item => item.id), [loser.id]);
@@ -241,7 +253,7 @@ test('tenant-scoped seats, enrollment, reporting and release overrides', async t
       await page.getByText('1/1 seats used', { exact: false }).waitFor();
       assert.equal(await page.getByText(learnerB.displayName, { exact: true }).count(), 0);
       await page.getByRole('button', { name: 'View progress' }).click();
-      await page.getByRole('cell', { name: /Shared reading/ }).waitFor();
+      await page.getByRole('cell', { name: rename.title }).waitFor();
       await page.getByRole('heading', { name: 'Daily activity' }).waitFor();
       const downloadPromise = page.waitForEvent('download');
       await page.getByRole('button', { name: 'Download roster CSV' }).click();

@@ -9,7 +9,7 @@ export function ContentOutline({ item }) {
   return <>
     {item.description && <p>{item.description}</p>}
     {item.modules.map(module => <details key={module.id} className="admin-content-entry">
-      <summary>{module.title} · {module.lessons.length} items</summary>
+      <summary>{module.title} · {module.lessons.length} {module.lessons.length === 1 ? 'lesson' : 'lessons'}</summary>
       <ul className="notes">{module.lessons.map(lesson => <li key={lesson.id}>
         <strong>{lesson.title}</strong> · {lesson.type.toLowerCase().replaceAll('_', ' ')}
         {lesson.description && <p className="calendar-description">{lesson.description}</p>}
@@ -17,8 +17,8 @@ export function ContentOutline({ item }) {
         {lesson.durationSeconds && <p>Duration: {lesson.durationSeconds} seconds</p>}
       </li>)}</ul>
     </details>)}
-    {item.resources.length > 0 && <ul className="notes">{item.resources.map(resource =>
-      <li key={resource.id}>{resource.title} · {resource.reference}</li>)}</ul>}
+    {item.resources.length > 0 && <details className="admin-content-entry"><summary>Supplementary course resources</summary><ul className="notes">{item.resources.map(resource =>
+      <li key={resource.id}>{resource.title} · {resource.reference}</li>)}</ul></details>}
   </>;
 }
 

@@ -76,7 +76,7 @@ export default function Workspace({ user, path, children }) {
     adminGroups.map(([group, entries]) => [group, entries
       .filter(([, , , master]) => !master || user.role === 'SUPER_ADMIN')
       .map(([label, tab, Icon]) => [label, adminHref(tab), Icon])]);
-  const activeHref = path === '/app/admin' && nav ? path + '?tab=' + nav : path;
+  const activeHref = path === '/app/admin' && nav && nav !== 'running-batch' ? path + '?tab=' + nav : path;
   const activeLabel = groups.flatMap(([, links]) => links).find(([, href]) => href === activeHref)?.[0] ?? 'Account';
   const title = institution ? 'Institution administration' : user.role === 'SUPER_ADMIN' ? 'Super Admin' : 'Administrator';
   const initials = user.displayName.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();

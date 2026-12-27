@@ -36,6 +36,19 @@ const staffFields = {
   targetOrganization: { select: { organization: { select: { id: true, name: true } } } },
 } as const;
 
+export async function staffNotifications(page: number) {
+  const pageSize = 50;
+  const rows = await db.batchEvent.findMany({
+    where: { canceledAt: null },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    skip: (page - 1) * pageSize, take: pageSize + 1,
+    select: { ...staffFields, batch: { select: {
+      id: true, name: true, timezone: true, version: { select: { title: true } },
+    } } },
+  });
+  return { events: rows.slice(0, pageSize), hasNext: rows.length > pageSize };
+}
+
 export async function staffEvents(batchId: string) {
   const batch = await db.batch.findUnique({
     where: { id: batchId }, select: { timezone: true, startsAt: true, endsAt: true },
