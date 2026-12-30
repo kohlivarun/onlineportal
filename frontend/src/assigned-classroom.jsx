@@ -358,7 +358,21 @@ export default function AssignedClassroom({ learnerId, displayName }) {
     <Header title="My courses" subtitle="Open an assigned course to continue learning or review your progress." />
     <section className="student-enrollments" aria-labelledby="assigned-courses">
       <div className="student-section-heading"><h2 id="assigned-courses">Assigned courses</h2></div>
-      <State resource={courses}>{rows => <EnrollmentCards rows={rows} compact />}</State>
+      <State resource={courses}>{rows => {
+        if (!rows.length) return <EnrollmentCards rows={rows} compact />;
+        const active = rows.filter(row => row.status === 'ACTIVE');
+        const other = rows.filter(row => row.status !== 'ACTIVE');
+        return <>
+          {active.length > 0 && <section className="subsection" aria-labelledby="active-courses">
+            <h3 id="active-courses">Active courses</h3>
+            <EnrollmentCards rows={active} compact />
+          </section>}
+          {other.length > 0 && <section className="subsection" aria-labelledby="other-courses">
+            <h3 id="other-courses">Other courses</h3>
+            <EnrollmentCards rows={other} compact />
+          </section>}
+        </>;
+      }}</State>
     </section>
   </>;
 }
