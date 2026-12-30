@@ -1,3 +1,5 @@
+import { rateLimit } from 'express-rate-limit';
+import { libraryQuery, libraryVideoId, searchVideoLibrary, verifyLibraryVideo } from '../study/video-library.js';
 import { renameContent, renameInput } from './content-names.js';
 import { sendPrivateFile } from '../study/private-files.js';
 import { Router } from 'express';
@@ -14,6 +16,21 @@ import { batchContentInput, batchInput, batchWindowInput, courseInput, draftInpu
 export function curriculumRoutes() {
   const router = Router();
   router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+
+  const videoLibraryLimit = rateLimit({
+    windowMs: 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false,
+    handler: (_req, _res, next) => next(new ApiError(429, 'RATE_LIMITED', 'Too many video lookups. Try again shortly.')),
+  });
+  router.use('/video-library', async (req, _res, next) => {
+    await requireStaff(req, true);
+    next();
+  }, videoLibraryLimit);
+  router.get('/video-library', async (req, res) => {
+    res.json(await searchVideoLibrary(libraryQuery.parse(req.query)));
+  });
+  router.get('/video-library/:id', async (req, res) => {
+    res.json(await verifyLibraryVideo(libraryVideoId.parse(req.params.id)));
+  });
 
   router.get('/courses', async (req, res) => {
     await requireStaff(req);

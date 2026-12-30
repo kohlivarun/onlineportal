@@ -76,3 +76,9 @@
 .admin-batch-metadata { margin:0; }
 .admin-batch-metadata dt { color:var(--muted); }
 .admin-batch-metadata dd { margin:.2rem 0 0; font-weight:700; }
+.admin-shell .video-picker-results { list-style:none; margin:0; padding:0; max-height:15rem; overflow:auto; border:1px solid var(--line); border-radius:.6rem; }
+.video-picker-results li + li { border-top:1px solid var(--line); }
+.video-picker-results button { display:grid; width:100%; text-align:left; gap:.15rem; padding:.65rem .8rem; border:0; border-radius:0; background:#fff; color:var(--ink); overflow-wrap:anywhere; }
+.video-picker-results button:hover,.video-picker-results button[aria-pressed=true],.admin-shell .button[aria-pressed=true] { background:#fcebed; color:#a51e2a; }
+.video-picker-results span,.video-picker-selection span { font-size:.83rem; color:var(--muted); }
+.video-picker-selection { display:grid; gap:.2rem; padding:.75rem; border-radius:.6rem; background:#e9f6ee; color:#17624a; overflow-wrap:anywhere; }
