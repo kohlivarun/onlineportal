@@ -361,6 +361,17 @@ test('versioned curriculum, staff enrollment and time-bound delivery on PostgreS
   assert.equal(list.find(item => item.id === delayed.id).endsAt, at(48));
   await call(learning(other.id), 403, { actor: outsider });
 
+  const historicalBatch = await db.batch.create({ data: {
+    versionId: optional.id, name: 'Historical access cutoff', timezone: 'Asia/Kolkata',
+    startsAt: new Date('2022-12-01T00:00:00+05:30'),
+    endsAt: new Date('2023-01-01T23:59:59.999+05:30'),
+  } });
+  const hidden = await db.enrollment.create({ data: { batchId: historicalBatch.id, userId: learner.user.id } });
+  assert.ok(!(await call(studentApi + 'enrollments', 200, { actor: learner })).some(item => item.id === hidden.id));
+  assert.ok(await db.enrollment.findUnique({ where: { id: hidden.id } }));
+  await db.enrollment.update({ where: { id: hidden.id }, data: { accessEndsAt: new Date('2023-01-02T00:00:00+05:30') } });
+  assert.ok((await call(studentApi + 'enrollments', 200, { actor: learner })).some(item => item.id === hidden.id));
+
   await post('enrollments/' + delayed.id + '/revoke', 200, admin);
   await call(learning(delayed.id), 403, { actor: learner });
 });

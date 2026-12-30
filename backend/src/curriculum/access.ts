@@ -132,10 +132,12 @@ async function load(transaction: Prisma.TransactionClient, id: string, userId?: 
   return enrollment;
 }
 
+const learnerArchiveCutoff = new Date('2023-01-01T23:59:59.999+05:30');
+
 export async function learnerEnrollments(userId: string) {
   const now = new Date();
   const rows = await db.enrollment.findMany({
-    where: { userId }, orderBy: { grantedAt: 'desc' }, take: 100,
+    where: { userId, ...enrollmentEndingAfter(learnerArchiveCutoff) }, orderBy: { grantedAt: 'desc' }, take: 100,
     include: {
       batch: { include: { version: { select: { courseId: true, title: true, number: true } } } },
       _count: { select: { completions: { where: { lesson: { removedAt: null } } } } },
