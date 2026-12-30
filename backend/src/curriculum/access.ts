@@ -3,7 +3,7 @@ import { db } from '../db.js';
 import { ApiError } from '../errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { deferred } from './validation.js';
-import { enrollmentEnd, enrollmentEndingAfter, enrollmentStatus } from './enrollment-window.js';
+import { enrollmentEnd, enrollmentEndingAfter, enrollmentStatus, firstVisibleBatchStart, learnerBatchWindow } from './enrollment-window.js';
 import { requireOrganizationBatch, type OrganizationScope } from '../organizations/policy.js';
 
 import { loginStatus, recentLogin, reportLearner } from '../organizations/reporting.js';
@@ -106,7 +106,7 @@ export async function calendarEnrollments(
   transaction: Prisma.TransactionClient, userId: string, now: Date, from: Date, to: Date, enrollmentId?: string,
 ) {
   const rows = enrollmentId ? [await load(transaction, enrollmentId, userId)] : await transaction.enrollment.findMany({
-    where: { userId, revokedAt: null, batch: { startsAt: { lt: to } }, ...enrollmentEndingAfter(now, from) },
+    where: { userId, revokedAt: null, batch: { startsAt: { gte: firstVisibleBatchStart, lt: to } }, ...enrollmentEndingAfter(now, from) },
     include: plan, orderBy: [{ batch: { startsAt: 'asc' } }, { id: 'asc' }], take: 13,
   });
   if (enrollmentId && !['ACTIVE', 'UPCOMING'].includes(enrollmentStatus(rows[0], now))) {
@@ -126,7 +126,7 @@ export async function calendarEnrollments(
 
 async function load(transaction: Prisma.TransactionClient, id: string, userId?: string, scope?: OrganizationScope) {
   const enrollment = await transaction.enrollment.findFirst({
-    where: { id, ...(userId && { userId }), ...scope }, include: plan,
+    where: { id, ...(userId && { userId, batch: learnerBatchWindow }), ...scope }, include: plan,
   });
   if (!enrollment) throw notFound();
   return enrollment;
@@ -137,7 +137,7 @@ const learnerArchiveCutoff = new Date('2023-01-01T23:59:59.999+05:30');
 export async function learnerEnrollments(userId: string) {
   const now = new Date();
   const rows = await db.enrollment.findMany({
-    where: { userId, ...enrollmentEndingAfter(learnerArchiveCutoff) }, orderBy: { grantedAt: 'desc' }, take: 100,
+    where: { userId, batch: learnerBatchWindow, ...enrollmentEndingAfter(learnerArchiveCutoff) }, orderBy: { grantedAt: 'desc' }, take: 100,
     include: {
       batch: { include: { version: { select: { courseId: true, title: true, number: true } } } },
       _count: { select: { completions: { where: { lesson: { removedAt: null } } } } },
@@ -206,7 +206,7 @@ export async function dashboardStudy(userId: string, enrollmentId?: string) {
   return db.$transaction(async transaction => {
     const enrollment = {
       userId, ...(enrollmentId && { id: enrollmentId }), revokedAt: null, ...enrollmentEndingAfter(now),
-      batch: { startsAt: { lte: now } },
+      batch: { startsAt: { gte: firstVisibleBatchStart, lte: now } },
     };
     const select = { enrollmentId: true, batchLessonId: true, revision: true, videoSecond: true } as const;
     const orderBy = [{ lastOpenedAt: { sort: 'desc', nulls: 'last' } }, { enrollmentId: 'asc' }, { batchLessonId: 'asc' }] as const;

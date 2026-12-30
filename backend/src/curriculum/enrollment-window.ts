@@ -1,5 +1,9 @@
 import type { Prisma } from '../generated/prisma/client.js';
 
+// January 1, 2024 is included in the student-facing archive, in India time.
+export const firstVisibleBatchStart = new Date('2024-01-02T00:00:00+05:30');
+export const learnerBatchWindow = { startsAt: { gte: firstVisibleBatchStart } };
+
 type EnrollmentWindow = {
   revokedAt: Date | null;
   accessEndsAt: Date | null;

@@ -1,7 +1,7 @@
 import { db } from '../db.js';
 import { ApiError } from '../errors.js';
 import { Prisma, type AttendanceStatus, type LectureCategory, type LectureType } from '../generated/prisma/client.js';
-import { enrollmentEndingAfter } from '../curriculum/enrollment-window.js';
+import { enrollmentEndingAfter, firstVisibleBatchStart, learnerBatchWindow } from '../curriculum/enrollment-window.js';
 import { lockOrganization, requireOrganizationBatch, type OrganizationScope } from '../organizations/policy.js';
 
 import { attendancePercent } from './trends.js';
@@ -206,7 +206,7 @@ export async function learnerLecture(id: string, userId: string) {
   const now = new Date();
   const lecture = await db.lecture.findFirst({
     where: { id, status: { not: 'CANCELLED' }, batches: { some: { batch: {
-      startsAt: { lte: now }, learners: { some: { userId, revokedAt: null, ...enrollmentEndingAfter(now) } },
+      startsAt: { gte: firstVisibleBatchStart, lte: now }, learners: { some: { userId, revokedAt: null, ...enrollmentEndingAfter(now) } },
     } } } },
     select: { ...meta, venue: true, meetingUrl: true },
   });
@@ -215,13 +215,14 @@ export async function learnerLecture(id: string, userId: string) {
 }
 
 export async function learnerAttendance(userId: string) {
-  const where = { userId, lecture: { status: 'COMPLETED' as const } };
+  const enrollmentScope = { userId, enrollments: { some: { enrollment: { batch: learnerBatchWindow } } } };
+  const where = { ...enrollmentScope, lecture: { status: 'COMPLETED' as const } };
   return db.$transaction(async transaction => {
     const counts = await transaction.lectureRoster.groupBy({ where, by: ['status'], _count: { _all: true } });
     const totals = Object.fromEntries(counts.map(row => [row.status, row._count._all]));
     const percent = attendancePercent(totals.PRESENT ?? 0, totals.LATE ?? 0, totals.ABSENT ?? 0);
     const history = await transaction.lectureRoster.findMany({
-      where: { userId }, orderBy: [{ lecture: { startsAt: 'desc' } }, { lectureId: 'asc' }], take: 101,
+      where: enrollmentScope, orderBy: [{ lecture: { startsAt: 'desc' } }, { lectureId: 'asc' }], take: 101,
       select: { status: true, lecture: { select: { id: true, title: true, startsAt: true, timezone: true, status: true } } },
     });
     return { totals, percent,

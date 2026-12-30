@@ -1,7 +1,7 @@
 import { db } from '../db.js';
 import { ApiError } from '../errors.js';
 import type { BatchEventKind, Prisma } from '../generated/prisma/client.js';
-import { enrollmentEndingAfter, enrollmentStatus } from '../curriculum/enrollment-window.js';
+import { enrollmentEndingAfter, enrollmentStatus, firstVisibleBatchStart, learnerBatchWindow } from '../curriculum/enrollment-window.js';
 
 const missing = () => new ApiError(404, 'NOT_FOUND', 'This batch, enrollment, or event was not found.');
 const inactive = () => new ApiError(403, 'ACCESS_UNAVAILABLE', 'Your batch is not active.');
@@ -140,7 +140,7 @@ export async function changeEventStatus(batchId: string, id: string, actorId: st
 
 async function activeEnrollment(transaction: Prisma.TransactionClient, enrollmentId: string, userId: string, now: Date) {
   const enrollment = await transaction.enrollment.findFirst({
-    where: { id: enrollmentId, userId },
+    where: { id: enrollmentId, userId, batch: learnerBatchWindow },
     select: { batchId: true, organizationId: true, organizationMember: memberSelection, revokedAt: true, accessEndsAt: true,
       batch: { select: { startsAt: true, endsAt: true } } },
   });
@@ -214,7 +214,7 @@ export async function learnerNotifications(userId: string) {
   return db.$transaction(async transaction => {
     const now = new Date();
     const enrollments = await transaction.enrollment.findMany({
-      where: { userId, revokedAt: null, batch: { startsAt: { lte: now } }, ...enrollmentEndingAfter(now) },
+      where: { userId, revokedAt: null, batch: { startsAt: { gte: firstVisibleBatchStart, lte: now } }, ...enrollmentEndingAfter(now) },
       select: { id: true, batchId: true, organizationId: true, organizationMember: memberSelection,
         batch: { select: { name: true, version: { select: { title: true } } } } },
       orderBy: [{ grantedAt: 'desc' }, { id: 'asc' }], take: 101,

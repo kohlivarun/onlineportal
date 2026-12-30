@@ -1,4 +1,5 @@
 import { db } from '../db.js';
+import { firstVisibleBatchStart } from '../curriculum/enrollment-window.js';
 import { config } from '../config.js';
 
 const span = 365;
@@ -25,7 +26,9 @@ export async function learningActivity(userId: string, now = new Date()) {
       count(*)::int AS completed, max(completion."completedAt") AS last
     FROM "LessonCompletion" completion
     JOIN "Enrollment" enrollment ON enrollment.id = completion."enrollmentId"
-    WHERE enrollment."userId" = ${userId}::uuid
+    JOIN "Batch" batch ON batch.id = enrollment."batchId"
+    WHERE batch."startsAt" >= ${firstVisibleBatchStart}
+      AND enrollment."userId" = ${userId}::uuid
       AND completion."completedAt" <= ${now.toISOString()}::timestamptz
       AND completion."completedAt" >= (${first}::date::timestamp AT TIME ZONE ${timezone}::text)
       AND (enrollment."revokedAt" IS NULL OR completion."completedAt" <= enrollment."revokedAt")
